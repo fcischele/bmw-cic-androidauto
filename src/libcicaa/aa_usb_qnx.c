@@ -110,12 +110,13 @@ static struct usbd_pipe *open_ctl(struct usbd_device *dev)
     return p;
 }
 
+static unsigned g_try;   /* devices that refused AOA since the open: the search starts after them */
 static int find_inst(int vid_acc_only, usbd_device_instance_t *out)
 {
     int i, found = 0;
     pthread_mutex_lock(&g_mx);
     for (i = 0; i < g_ninst && !found; ++i) {
-        usbd_device_instance_t *d = &g_inst[i];
+        usbd_device_instance_t *d = &g_inst[(i + g_try) % (unsigned)g_ninst];
         unsigned v = d->ident.vendor, p = d->ident.device, c = d->ident.dclass;
         if (vid_acc_only) {
             if (v == GOOGLE_VID && (p == AOA_PID_ACC || p == AOA_PID_ACC_ADB) && d->iface == 0) { *out = *d; found = 1; }
@@ -354,6 +355,7 @@ int aa_usb_open(aa_log_fn lg, aa_status_fn st, int wait_s, aa_transport_t *t)
     usbd_device_instance_t in;
     int rc, s, switched = 0;
     LG = lg;
+    g_try = 0;
     take_bus();   /* the autoconnect watcher's connection is closed here, never reused */
     if (g_conn && dead_restart() != 0) return -1;
     memset(&cp, 0, sizeof cp);
@@ -399,7 +401,10 @@ int aa_usb_open(aa_log_fn lg, aa_status_fn st, int wait_s, aa_transport_t *t)
             st("AA: phone detected, switching to AOA");
             rc = aoa_switch(&in);
             if (rc > 0) switched = 1;
-            else if (rc == -2) { lg("USB device is not AOA capable (vid=%04x)", (unsigned)in.ident.vendor); }
+            else {
+                if (rc == -2) lg("USB device is not AOA capable (vid=%04x)", (unsigned)in.ident.vendor);
+                ++g_try;   /* another device may be the phone */
+            }
         }
         if (s % 10 == 0) {
             char m[64];
