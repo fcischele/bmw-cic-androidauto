@@ -124,6 +124,17 @@ static volatile int g_voice_gate, g_voice_conn;
 static volatile unsigned g_voice_conn_ms;
 static int voice_may_write(void) { return !g_voice_gate || g_voice_conn; }
 
+/* The device is busy: speech_tick() starts the thread again 250 ms later (g_play_run 0 while speech is wanted), the
+ * voice waits in the ring. After 5 s it is given up, else the voice connection would stay up for the whole session. */
+static int g_play_fails;
+static void *voice_open_failed(void)
+{
+    usleep(250000);
+    if (++g_play_fails >= 20 && g_aring) { g_play_fails = 0; g_play_rpos = g_aring->wpos[1]; }
+    g_play_run = 0; g_play_alive = 0;         /* in this order: voice_start() waits for g_play_alive */
+    return 0;
+}
+
 /* ---------- voice output: aring channel 1 (AA channel 5) -> FABSDS ---------- */
 static void *voice_thread(void *arg)
 {
@@ -140,7 +151,7 @@ static void *voice_thread(void *arg)
     if (!g_play_run) { g_play_alive = 0; return 0; }
     if (!g_aring || snd_pcm_open(&pcm, 0, VOICE_DEV, SND_PCM_OPEN_PLAYBACK) < 0) {
         if (g_mic_lg) g_mic_lg("voice: playback device %d not available", VOICE_DEV);
-        g_play_alive = 0; return 0;
+        return voice_open_failed();
     }
     snd_pcm_plugin_set_disable(pcm, PLUGIN_DISABLE_MMAP);
     memset(&pp, 0, sizeof pp);
@@ -151,8 +162,9 @@ static void *voice_thread(void *arg)
     pp.buf.block.frag_size = 1024; pp.buf.block.frags_min = 1; pp.buf.block.frags_max = 12;  /* ~0.38 s */
     if (snd_pcm_plugin_params(pcm, &pp) < 0 || snd_pcm_plugin_prepare(pcm, SND_PCM_CHANNEL_PLAYBACK) < 0) {
         if (g_mic_lg) g_mic_lg("voice: playback params refused");
-        snd_pcm_close(pcm); g_play_alive = 0; return 0;
+        snd_pcm_close(pcm); return voice_open_failed();
     }
+    g_play_fails = 0;
     memset(&su, 0, sizeof su); su.channel = SND_PCM_CHANNEL_PLAYBACK;
     snd_pcm_plugin_setup(pcm, &su);
     frag = su.buf.block.frag_size;
@@ -425,19 +437,34 @@ static void mic_session_end(void)
     if (g_aring) g_play_rpos = g_aring->wpos[1];   /* the rest of a cut prompt is not for the next session */
 }
 
+static unsigned g_mic_try_ms, g_mic_tries;
+static void mic_start(void)                   /* g_mic_mu held */
+{
+    pthread_t t;
+    g_mic_try_ms = mic_ms(); g_mic_tries++;
+    if (g_mic_cap_run || g_mic_cap_alive) return;
+    g_mic_cap_run = 1; g_mic_cap_alive = 1;
+    if (pthread_create(&t, 0, mic_thread, 0)) { g_mic_cap_run = 0; g_mic_cap_alive = 0; }
+    else pthread_detach(t);
+}
+/* Session loop: the device was busy when the picture came up, try again after 2, 4 ... 32 s. */
+static void mic_retry(void)
+{
+    if (!g_mic_hold || g_mic_cap_run || mic_ms() - g_mic_try_ms < 1000u << (g_mic_tries < 5 ? g_mic_tries : 5)) return;
+    pthread_mutex_lock(&g_mic_mu);
+    if (g_mic_hold) mic_start();
+    pthread_mutex_unlock(&g_mic_mu);
+}
+
 /* Plugin: AA picture shown (1) / gone (0). Capture is held for the whole picture time. */
 static void mic_hold(int on)
 {
     pthread_mutex_lock(&g_mic_mu);
-    g_mic_hold = on;
+    g_mic_hold = on; g_mic_tries = 0;
     if (on && !g_mic_cap_run) {
-        pthread_t t; int i;
+        int i;
         for (i = 0; i < 50 && g_mic_cap_alive; i++) usleep(10000);
-        if (!g_mic_cap_alive) {
-            g_mic_cap_run = 1; g_mic_cap_alive = 1;
-            if (pthread_create(&t, 0, mic_thread, 0)) { g_mic_cap_run = 0; g_mic_cap_alive = 0; }
-            else pthread_detach(t);
-        }
+        mic_start();
     } else if (!on) {
         /* Picture gone: stop the microphone only. Navigation prompts keep playing on the
          * car nav route outside the AA screen (design rule 2026-12-05). */
@@ -478,6 +505,7 @@ static void mic_poll(aa_t *a)
     int k;
     if (!g_mic_lg) g_mic_lg = a->lg;              /* voice: logs before channel 7 was ever opened */
     speech_tick();
+    mic_retry();
     /* The session thread owns the read cursor. Discard idle capture here too. */
     if (!g_mic_on) g_mic_r = g_mic_w;
     for (k = 0; k < 8 && g_mic_on && g_mic_unacked < g_mic_maxun; k++) {

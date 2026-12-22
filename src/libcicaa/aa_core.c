@@ -997,6 +997,7 @@ int aa_session(aa_transport_t *t, const aa_pki_t *pki, aa_log_fn lg, aa_status_f
     /* Bound input and ACK polling latency independently of incoming video. */
     g_proj = 1; g_proj_req = 0;
     vack_init(a);
+    g_vdrop_row = 0;
     for (i = 0; idle < 60000; ++i) {
         int r, wait_ms;
         if (av_failed()) { snprintf(summary,sn,"V13 video backend failure (see log)"); break; }

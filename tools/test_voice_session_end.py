@@ -1,4 +1,4 @@
-"""The voice thread ends with the AA session, also with unplayed speech in the ring."""
+"""The voice thread ends with the AA session, also with unplayed speech in the ring, and survives a busy device."""
 from pathlib import Path
 import subprocess
 import tempfile
@@ -25,8 +25,8 @@ typedef struct { int channel, mode, start_mode, stop_mode;
 typedef struct { int channel; struct { struct { int frag_size; } block; } buf; } snd_pcm_channel_setup_t;
 enum { SND_PCM_CHANNEL_PLAYBACK, SND_PCM_OPEN_PLAYBACK, PLUGIN_DISABLE_MMAP, SND_PCM_MODE_BLOCK,
        SND_PCM_SFMT_S16_LE, SND_PCM_START_DATA, SND_PCM_STOP_STOP };
-static int device;
-#define snd_pcm_open(h, card, dev, mode) (*(h) = &device, 0)
+static int device, busy;
+#define snd_pcm_open(h, card, dev, mode) (busy ? (--busy, -16) : (*(h) = &device, 0))
 #define snd_pcm_plugin_set_disable(h, m) ((void)0)
 #define snd_pcm_plugin_params(h, p) 0
 #define snd_pcm_plugin_prepare(h, c) 0
@@ -51,16 +51,16 @@ static int pcm_write_all(snd_pcm_t *h, int fd, const unsigned char *b, int n, in
 static void pcm_drain_close(snd_pcm_t *h) { ++closed; }
 """ + cut(mic, "#define VOICE_ROUTE_MS", "/* ---------- voice output") \
     + cut(mic, "static void *voice_thread", "/* Speech mode, evaluated") \
-    + cut(mic, "static void mic_session_end(void)\n{", "/* Plugin: AA picture shown") + r"""
+    + cut(mic, "static void mic_session_end(void)\n{", "static unsigned g_mic_try_ms") + r"""
 static aring_hdr *ring;
 int main(void) {
     int i;
     static unsigned long long mem[(sizeof(aring_hdr) + 4 * ARING_CH) / 8 + 1024];
     ring = g_aring = (aring_hdr *)mem;
     ring->active[1] = 1; ring->wpos[1] = 200 * 1024;                 /* long prompt */
-    g_speech_want = 2; voice_start();
-    for (i = 0; i < 500 && !writes; i++) usleep(10000);
-    assert(writes);
+    g_speech_want = 2; busy = 2; voice_start();
+    for (i = 0; i < 500 && !writes; i++) { usleep(10000); if (!g_play_run) voice_start(); }   /* as speech_tick() */
+    assert(writes && !busy);
     mic_session_end();                                                /* phone gone in the middle */
     for (i = 0; i < 100 && g_play_alive; i++) usleep(10000);
     assert(!g_play_alive && closed == 1);
