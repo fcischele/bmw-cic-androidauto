@@ -61,6 +61,7 @@ Legend: ✅ confirmed in a car with Android Auto · 🟢 supported, waiting for 
 | L5 B1203-490-1207A Build 77 | Rolls-Royce China | | 🟢 |
 | B0909-500-0920E Build 84 | 2009 | | 🧪 |
 
+Which one do you have? See [Finding your CIC version](docs/guide/cic-version.md).
 Your build is not listed? See [Adding support for your car](docs/guide/new-car.md).
 
 ### DSP images
@@ -90,6 +91,7 @@ covers what the car needs, the certificate, updating and uninstalling.
 | | |
 |---|---|
 | [Installation](docs/guide/install.md) | Install, update, uninstall |
+| [Finding your CIC version](docs/guide/cic-version.md) | Is my car supported? |
 | [E90 LCI, February 2009](docs/guide/e90-lci-2009.md) | What to check on an early CIC |
 | [Using Android Auto](docs/guide/usage.md) | Plugin page, buttons, music source |
 | [Troubleshooting](docs/guide/troubleshooting.md) | Error messages, reporting a problem |

@@ -19,7 +19,8 @@ nothing has to be taken apart.
 Check these five things first:
 
 - [ ] **The car has a CIC HIGH.** NBT, NBT EVO, CIC MID and CCC do not work.
-      See [Compatibility](../../README.md#compatibility).
+      Its software must be in the [compatibility table](../../README.md#hmimain-builds):
+      [how to find your version](cic-version.md).
 - [ ] **`REMOTE_HMI` is coded to `aktiv`.** Without it the CIC does not show the Android Auto
       entry. It is changed with a coding tool (NCS Expert, E-Sys or BimmerCode). Not sure? Go
       ahead: the installer reads it and tells you, see [the menu entry is missing](troubleshooting.md#the-android-auto-entry-is-missing).

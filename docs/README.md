@@ -5,6 +5,7 @@
 | I want to... | Read |
 |---|---|
 | install, update or remove Android Auto | [Installation](guide/install.md) |
+| know if my car is supported | [Finding your CIC version](guide/cic-version.md) |
 | install it on an E90 LCI from February 2009 | [E90 LCI, February 2009](guide/e90-lci-2009.md) |
 | know the buttons and the options | [Using Android Auto](guide/usage.md) |
 | solve or report a problem | [Troubleshooting](guide/troubleshooting.md) |
