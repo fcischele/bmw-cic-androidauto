@@ -12,6 +12,7 @@ struct AutoPlayer {
  static void copy(char* to,const char* from,unsigned cap){unsigned i=0;for(;from&&from[i]&&i+1<cap;++i)to[i]=from[i];to[i]=0;}
  template<class B> bool begin(B& b,int selected,long now){
   if(selected<0||selected>2){b.message("Unknown player.");return false;}
+  if(phase==AUTO_BLOCKED)b.step(1,now); /* a close that took too long may be over by now: reap it */
   if(active()||b.busy()) {b.message("A session is active or a close is pending. Press Stop.");return false;}
   if(!b.preflight(selected))return false;
   if(b.state().ready&&!b.state().untouched()&&!b.restart()) {

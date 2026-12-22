@@ -10,6 +10,7 @@ def part(start, end):
 code = r"""
 #include <cassert>
 #include <cerrno>
+#include <cstring>
 #include <ctime>
 #define WNOHANG 64
 #define P_NOWAIT 1
@@ -24,7 +25,8 @@ static long now, g_dspaux_ms;
 static int launches, kills, joins, sleeps, quit_at, outcome, status, join_error;
 static void alog(const char*) {}
 static void alog_val(const char*,int) {}
-static int file_exists(const char*) { return 1; }
+static int aux_file;
+static int file_exists(const char* p) { return strcmp(p, "/dev/shmem/aap.aux") ? 1 : aux_file; }
 static long mono_ms() { return now; }
 static int mock_join(int tid,void*) { assert(tid==8); ++joins; return join_error; }
 static int mock_spawn(int,const char*,...) { return 100 + ++launches; }
@@ -58,7 +60,9 @@ int main() {
     assert(dspaux_poll()==-1 && launches==1 && kills==1);
     outcome=1;status=9;
     assert(!dspaux_poll() && !g_dspaux_pid && g_dspaux_failed && !g_dspaux_set);
-    dspaux_start("dec2");status=0;
+    dspaux_start("dec2");aux_file=1;                       /* killed after the rename: AUX1 still has to be put back */
+    assert(!dspaux_poll() && g_dspaux_failed && g_dspaux_set);
+    aux_file=0;dspaux_start("dec2");status=0;
     assert(!dspaux_poll() && g_dspaux_set);
     dspaux_start("aux1");assert(!dspaux_poll() && !g_dspaux_set);
     launches=0;outcome=0;quit_at=1;

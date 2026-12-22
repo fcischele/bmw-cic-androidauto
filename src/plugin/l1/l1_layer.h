@@ -109,8 +109,10 @@ void l1_surfaces_free(void);
 uint32_t l1_fmt(void);
 
 /* Plugin (HMI thread): it shows its own list and wants L1 on screen. 0 taken (or 1: blocked or paused,
- * taken later by itself), -1 the unbind failed (the route fails). */
+ * taken later by itself), -1 the unbind failed (tried again at the next picture). */
 int l1_take(void);
+/* Before each display session: the next take waits for a picture of that session. */
+void l1_new_session(void);
 /* Plugin or route: the screen goes back; also every exit path. Idempotent. */
 void l1_handback(const char *why);
 /* HmiMain's last display-0 show list (from the hook); count copied, 0 if none seen yet. */

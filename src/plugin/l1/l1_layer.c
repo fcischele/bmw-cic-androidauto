@@ -112,7 +112,8 @@ static struct {
     int asserting;                   /* taken: re-asserts on */
     int unbound;                     /* our unbind is in effect */
     int blocked, paused;
-    int nopic;                       /* surfaces made, no DSP picture in them yet: a take waits for the first */
+    int nopic;                       /* no DSP picture of this session yet, or the take failed: a take waits for the next */
+    unsigned unbind_errs;
     int last_list_28;                /* HmiMain's latest list on display 0 had cid 28 */
     int disable_pending;             /* the hand-back's gf_layer_update failed: tried again in l1_tick */
     long long last28_ms, last_no28_ms, last_assert_ms, retry_ms;
@@ -693,7 +694,8 @@ static int take_locked(const char *why)
     if (!L1S.unbound) {
         rc = unbind_locked();
         if (rc != 0) {
-            LOGE(TAG, "l1.capture.unbind: gf_vcap_update rc %d (%s): L1 not taken", rc, why);
+            if (L1S.unbind_errs++ < 5)
+                LOGE(TAG, "l1.capture.unbind: gf_vcap_update rc %d (%s): L1 not taken, again at the next picture", rc, why);
             return -1;
         }
     }
@@ -1197,20 +1199,30 @@ int l1_take(void)
     int rc = 0;
     pthread_mutex_lock(&g_l1m);
     if (!L1S.mode_on) {
+        L1S.want = 0;
         rc = -1;
     } else {
         L1S.want = 1;
         if (L1S.blocked || L1S.paused || L1S.nopic)
             rc = 1;                      /* taken at the next picture (l1_flip) or by the plugin after the unblock */
-        else if (!L1S.asserting)
+        else if (!L1S.asserting) {
             rc = take_locked("plugin's list shown");
-        else
+            if (rc != 0)
+                L1S.nopic = 1;           /* refused: tried again at the next picture (l1_flip) */
+        } else
             assert_locked(A_OWN);
     }
-    if (rc < 0)
-        L1S.want = 0;
     pthread_mutex_unlock(&g_l1m);
     return rc;
+}
+
+/* a new display session: the surfaces still hold the last one's picture, so the take waits for a new one */
+void l1_new_session(void)
+{
+    pthread_mutex_lock(&g_l1m);
+    if (!L1S.asserting)
+        L1S.nopic = 1;
+    pthread_mutex_unlock(&g_l1m);
 }
 
 void l1_handback(const char *why)
@@ -1294,8 +1306,10 @@ int l1_flip_timed(int idx, uint32_t ycc, int *wait_us)
     if (L1S.paused || L1S.nopic) {
         const char *why = L1S.nopic ? "first picture" : "picture after a stall";
         L1S.paused = L1S.nopic = 0;
-        if (L1S.want && !L1S.blocked && !L1S.asserting && take_locked(why) != 0)
+        if (L1S.want && !L1S.blocked && !L1S.asserting && take_locked(why) != 0) {
+            L1S.nopic = 1;               /* tried again at the next picture */
             rc = L1_FLIP_TAKE_FAILED;
+        }
     } else if (L1S.asserting) {
         L1S.ruf_late = 0;
         rc = keep_locked(A_FLIP);
