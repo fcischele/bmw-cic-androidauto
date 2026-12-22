@@ -176,6 +176,14 @@ static uint32_t cpr_skipped(void)
     return d && d[0] == CPR_DSP_MAGIC && d[10] == cpr.session ? cpr.mbx[0x74 / 4] : 0u;
 }
 
+/* pictures sent in the last 500 ms: an older one is decoded or lost, not on the way */
+static unsigned cpr_recent(uint64_t now)
+{
+    unsigned k = 0;
+    while (k < cpr.sent && k < 63u && now - cpr.sent_us[(cpr.sent - 1u - k) & 63u] < 500000u) k++;
+    return k;
+}
+
 /* pictures decoded by the DSP in this session (block +0x70), for the flow control */
 static int cpr_decoded(uint32_t *n)
 {

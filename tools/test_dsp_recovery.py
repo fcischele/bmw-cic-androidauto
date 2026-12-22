@@ -26,7 +26,8 @@ code = r"""
 #define usleep(n) ((void)0)
 #define lg(...) ((void)0)
 static int stop, waits, late, immediate, stops, opens, reject, drains, cancel, refusals;
-static int reboot_count, reboot_rc, drain_rc, free_rc, recover_ok, bad_create;
+static int reboot_count, reboot_rc, drain_rc, free_rc, recover_ok, bad_create, bad_cmd;
+static struct { unsigned sei_n; } cm;
 static unsigned char buf[0x840c];
 static int stop_requested(void){return stop;}
 """ + section("typedef struct { int fd; unsigned char *ptr;", "int dspipc_create(") + section(
@@ -42,10 +43,10 @@ static int timed(void) {
 #define pthread_cond_timedwait(a,b,t) timed()
 #define dspipc_create(path,h) (bad_create ? (*(h)=(void*)2,6) : (*(h)=buf,0))
 #define dspipc_alloc(h,n,m) ((m)->ptr=buf,0)
-#define dspipc_opencommandchannel_prio(h,c,cb,u,p,prio) (*(p)=buf,0)
+#define dspipc_opencommandchannel_prio(h,c,cb,u,p,prio) (bad_cmd ? (*(p)=(void*)3,5) : (*(p)=buf,0))
 #define dspipc_openstreamchannel_prio(h,c,cb,b,u,p,prio) (++opens<=refusals ? 29 : (*(p)=buf,0))
 #define dspipc_drain(s) (++drains,drain_rc)
-#define dspipc_closechannel(s) 0
+#define dspipc_closechannel(s) (assert((void*)(s)==buf),0)
 #define dspipc_free(h,m) free_rc
 #define dspipc_destroy(h) (assert((h)==buf),0)
 static int dspipc_reboot(void *h){
@@ -79,8 +80,11 @@ static void reset(void){
 int main(void){
     reset(); bad_create=1;
     assert(live_session(0,0)==1 && !d.h && !reboot_count);
-    reset(); drain_rc=8; recover_ok=1;
-    assert(!live_session(0,0) && reboot_count==1 && opens==2);
+    reset(); bad_cmd=1;                    /* a failed open leaves junk in the handle: never closed */
+    assert(live_session(0,0)==1 && !opens);
+    bad_cmd=0;
+    reset(); drain_rc=8; recover_ok=1; cm.sei_n=9;
+    assert(!live_session(0,0) && reboot_count==1 && opens==2 && !cm.sei_n);   /* rebooted: new mailbox session */
     reset(); drain_rc=8;
     assert(live_session(0,0)==3 && reboot_count==1 && opens==2);
     reset(); drain_rc=8; free_rc=17;
