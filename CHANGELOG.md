@@ -14,6 +14,25 @@
   is at the F30 (1123S) addresses, data 0x20 lower. Car-tested: AA picture, AA Audio,
   panel skip keys; `HMI_PROFILE B1107-501-1123Q (F10 Rev 71363)`.
 
+### Fixes
+
+Found by a code review with host simulations; **not yet car-tested**.
+
+- **Display:** the BMW screen is given back when the AA session ends during a reversing camera /
+  PDC view; AA starts again after a slow (> 20 s) `cicaalive` close; no picture of the previous
+  session at a new start; a refused L1 take is tried again at the next picture; the display also
+  stops when the session ends right after Connect.
+- **Connection:** after a failed USB send the session ends at once and reconnects (it could hang
+  until the cable was unplugged); a phone that is only slow to read no longer causes an `io-usb`
+  restart; the switch to accessory mode is tried again after 8 s.
+- **Audio:** the Assistant's voice and the microphone are tried again when the device is busy; a
+  speech connection granted late is released; AUX-in is put back if `aadsp aux dec2` is killed.
+- **Video:** decoder errors ask for a key frame again; a picture of several slices is shown at
+  once; no buffer overflow in the DSP shim with large slices; the DSP stops writing to
+  `cicaalive`'s mailbox before the process ends.
+- **Other:** `cpldspload` handles short reads and writes; `aadsp` ends with HmiMain; huge numbers
+  in the key map file are harmless; correct instructions in `AAPLUGIN-INSTALL.txt`.
+
 ## 1.1.2 (2026-11-26)
 
 Based on PR #23 (@dertechnikfrea) with review fixes. Not yet car-tested as a
