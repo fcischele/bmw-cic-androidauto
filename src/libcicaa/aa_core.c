@@ -327,12 +327,20 @@ int cicaa_input(int kind, int code, int value)
 {
     int ok = 0;
     pthread_mutex_lock(&g_inmu);
-    if (g_inw - g_inr < 32) { unsigned i = g_inw++ % 32; g_inq[i].kind = kind; g_inq[i].code = code; g_inq[i].val = value; g_inq[i].queued = mono_us(); ok = 1; }
+    /* GPS keeps coming while no session drains: it may take only half, so Disconnect and keys still fit */
+    if (g_inw - g_inr < (kind == CICAA_IN_LOCATION ? 16u : 32u)) { unsigned i = g_inw++ % 32; g_inq[i].kind = kind; g_inq[i].code = code; g_inq[i].val = value; g_inq[i].queued = mono_us(); ok = 1; }
     pthread_mutex_unlock(&g_inmu);
 #ifndef CICAA_HOST_TEST
     if (ok && (kind == CICAA_IN_KEY || kind == CICAA_IN_REL)) aa_usb_wake_input();
 #endif
     return ok ? 0 : -1;
+}
+/* A Disconnect or key left over from the last session must not reach the new one. */
+void aa_input_reset(void)
+{
+    pthread_mutex_lock(&g_inmu);
+    g_inr = g_inw;
+    pthread_mutex_unlock(&g_inmu);
 }
 int cicaa_projection(void) { return g_proj; }
 void cicaa_project(void) { g_proj_req = 1; }
