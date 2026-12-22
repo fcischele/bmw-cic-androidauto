@@ -29,8 +29,9 @@ Phone calls go through the car's Bluetooth (HFP), as usual.
 **CIC HIGH only.** NBT, NBT EVO, CIC MID and CCC are not supported.
 
 The plugin needs two things to match your car: the **HmiMain build** (the CIC's HMI
-software) and the **DSP image**. The installer checks both and touches nothing if they are
-unknown. Both are written to `AAINSTALL.TXT` and `AASETTINGS.TXT` on the install stick.
+software) and the **DSP image**. The installer checks the DSP image and stops, putting the
+previous files back, if it is unknown. The plugin checks HmiMain when it runs: if it is unknown,
+the page says `Different HmiMain: not compatible` and Android Auto does not start.
 
 Legend: ✅ confirmed in a car with Android Auto · 🟢 supported, waiting for a first AA report · 🧪 experimental
 
@@ -60,8 +61,8 @@ Legend: ✅ confirmed in a car with Android Auto · 🟢 supported, waiting for 
 | L5 B1203-490-1207A Build 77 | Rolls-Royce China | | 🟢 |
 | B0909-500-0920E Build 84 | 2009 | | 🧪 |
 
-Your build is not listed? Open a **New HmiMain / DSP support** issue: the installer can copy
-what is needed to the stick (see [Adding support for your car](#adding-support-for-your-car)).
+Which one do you have? See [Finding your CIC version](docs/guide/cic-version.md).
+Your build is not listed? See [Adding support for your car](docs/guide/new-car.md).
 
 ### DSP images
 
@@ -78,107 +79,27 @@ from your own image and swapped in RAM only. Every CIC restart starts from the o
 
 ## Installation
 
-1. Download `AAPlugin-<version>.zip` from [Releases](../../releases).
-2. Extract it to the **root** of a FAT32 USB stick (`copie_scr.sh`, `AAP/`, `AAHU.CRT`, `AAHU.KEY`).
-3. Start the car and wait until the CIC has **fully started**.
-4. Plug in the stick. The CIC shows the installer's progress on screen.
-5. Leave the stick in until the CIC **restarts by itself** (only when something changed).
-6. Unplug the stick and plug in your phone.
+1. Copy the content of `AAPlugin-<version>.zip` ([Releases](../../releases)) to a FAT32 USB stick.
+2. Start the car, wait until the CIC has **fully started**, then plug in the stick.
+3. Wait until the CIC restarts by itself, unplug the stick and plug in your phone.
 
-The installer only copies what changed, keeps a backup of everything it replaces and
-restores it if anything goes wrong. It writes its report to `AAINSTALL.TXT` and the
-settings it found to `AASETTINGS.TXT`.
+**➡ [Step-by-step guide with pictures](docs/guide/install.md)**: read it the first time. It also
+covers what the car needs, the certificate, updating and uninstalling.
 
-**Requirement:** the CIC coding `REMOTE_HMI` must be `aktiv`, otherwise the CIC does not
-list plugins in the Multimedia menu.
+## Guides
 
-**To update:** do the same with the new version.
-
-**To uninstall:** extract `AAPlugin-Uninstaller-<version>.zip` to an otherwise empty FAT32
-stick and plug it in once the CIC has fully started. It copies the plugin logs to the stick,
-removes the plugin from the flash and the HDD (with its settings and certificate) and
-restarts the CIC. Nothing else on the CIC is touched. Report: `AAUNINSTALL.TXT`.
-
-What is installed:
-
-| Where | What |
+| | |
 |---|---|
-| Flash `/mnt/EFS_RO/Hmi/data/ro/Plugins/AAP/` | `AAPlugin.so` (6 KB loader), `AAPlugin.xml`, `AAPlugin.manifest` |
-| HDD `/mnt/hbdebug/aap/` | `libaahmi.so`, `libcicaa.so`, `cicaalive`, `aadsp`, `dspload`, certificate, patched DSP image, settings |
+| [Installation](docs/guide/install.md) | Install, update, uninstall |
+| [Finding your CIC version](docs/guide/cic-version.md) | Is my car supported? |
+| [E90 LCI, February 2009](docs/guide/e90-lci-2009.md) | What to check on an early CIC |
+| [Using Android Auto](docs/guide/usage.md) | Plugin page, buttons, music source |
+| [Troubleshooting](docs/guide/troubleshooting.md) | Error messages, reporting a problem |
+| [Optional settings](docs/guide/settings.md) | Picture, GPS, keys, right-hand drive |
+| [Adding support for your car](docs/guide/new-car.md) | HmiMain build or DSP image not listed |
+| [Building from source](docs/guide/building.md) | Tools, build, tests |
 
-## Using it
-
-**Multimedia → Android Auto** opens the plugin page:
-
-* **Connect / Disconnect**: start or stop Android Auto. AA comes up a few seconds after the
-  phone is plugged in.
-* **AA Audio / BT Audio**: music over USB through the CIC's music DSP, or over Bluetooth.
-* **Autoconnect**: AA starts by itself once the CIC has finished loading and the phone is
-  plugged in.
-* **Logs**: off by default. With logs on, files are kept on the CIC and moved to the stick
-  (`AALOGS/1`, `AALOGS/2`, …) the next time the install stick is plugged in.
-
-Leaving AA (MENU, a car button, the AA exit icon) only hides the picture: the session keeps
-running and comes back at once.
-
-## Settings (optional)
-
-Put the file in the root of the install stick: the installer copies it to the CIC (no
-restart, used from the next AA start). Remove the file from the stick, or write `default`
-as its first word, to go back to the built-in value.
-
-| File | Content | Default |
-|---|---|---|
-| `maxfps.txt` | video pace in fps (`0` = no pacing) | `25` |
-| `keymap.txt` | lines `cic_key android_key` | built-in map |
-| `video.txt` | `margin_w margin_h [dpi]` asked from the phone | built-in |
-| `driver.txt` | `right` for right-hand drive | `left` |
-| `gps.txt` | `off`: the phone uses its own GPS | on |
-| `connector.txt` | MOST connector id for the menu entry (`0` or `124`) | detected |
-
-## Reporting a problem
-
-Use the issue templates: they ask for exactly what is needed.
-
-1. Turn **Logs** on in the plugin page and reproduce the problem.
-2. Plug in the install stick: logs are moved to `AALOGS/`.
-3. Attach `AAINSTALL.TXT`, `AASETTINGS.TXT` and the newest `AALOGS/<n>` folder (zip them).
-
-## Adding support for your car
-
-If the installer says the HmiMain build or DSP image is unknown:
-
-* **DSP image:** the installer copies your image to `AADUMP/` on the stick by itself.
-* **HmiMain:** create an empty file `AAP/dumpflash` on the stick; the installer copies the
-  CIC flash to `AADUMP/fs0.img` (takes a few minutes, progress on screen). Remove the file
-  afterwards.
-
-Open a **New HmiMain / DSP support** issue and share the `AADUMP` files (cloud link).
-Developers: `tools/hmi_profile.py` builds a profile from that dump; see
-[docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
-
-## Building
-
-Needs **QNX Momentics 6.3.x** (SDK + GPL components with the SH target, own license, not
-distributed here) and Python 3.8+. mbed TLS 3.6.7 is a submodule.
-
-```bash
-git clone --recursive https://github.com/josemalm32/bmw-cic-androidauto.git
-cd bmw-cic-androidauto
-python tools/build.py
-```
-
-| Variable | Default |
-|---|---|
-| `QNX_HOST` | `C:/QNX630/host/win32/x86` |
-| `QNX_TARGET` | `C:/QNX630/target/qnx6` |
-| `MBEDTLS_DIR` | `third_party/mbedtls` |
-
-Output: `out/usb/` (stick content) and `out/AAPlugin-<version>.zip`. A head-unit
-certificate in `certs/` (`*.crt` + `*.key`, included in this private repo) is added to the stick as
-`AAHU.CRT` / `AAHU.KEY`. `python tools/build_uninstaller.py` (after a build) makes
-`out/AAPlugin-Uninstaller-<version>.zip`.
-The car's libraries are not needed: link stubs are generated from `tools/`.
+Internals for developers: [docs/](docs/README.md).
 
 ## Layout
 
@@ -191,7 +112,7 @@ src/aadsp/         AA Audio on the CIC's music DSP
 src/dspload/       DSP image patch, link and reboot
 installer/         installer and uninstaller scripts
 tools/             build, profile generator, tests
-docs/              internals (Spanish)
+docs/              guides (docs/guide) and internals
 ```
 
 ## Credits
