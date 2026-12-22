@@ -57,7 +57,15 @@ int main(void) {
  data[11]=0x81;
  assert(av_push(0,data,16)==-2 && r->wpos==r->rpos);
  r->wpos=0;r->rpos=32;
+ r->want_idr=0;
  assert(!av_native_begin(8,1,1) && !r->wpos && r->frames_drop==1);
+ /* a picture lost in the ring: key frame asked now, then once a second until one is stored */
+ assert(r->want_idr);r->want_idr=0;
+ assert(!av_native_begin(8,0,1) && !r->want_idr);
+ n.idr_asked-=1000000;
+ assert(!av_native_begin(8,0,1) && r->want_idr);
+ r->want_idr=0;r->frames_drop=1;r->frames_in-=2;n.idr_asked-=1000000;r->reader_pid=0;
+ assert(!av_native_begin(8,0,1) && !r->want_idr);r->reader_pid=1;r->frames_drop=1;--r->frames_in;
  r->rpos=36;
  assert(!av_native_begin(8,0,1));
  unsigned char *dst=av_native_begin(8,1,123);

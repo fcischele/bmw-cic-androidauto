@@ -14,7 +14,7 @@
 #include <unistd.h>
 static struct {
     uint32_t next_wpos; int live; aa_log_fn log; ring_hdr *r; int need_idr;
-    unsigned long logged_drop;
+    unsigned long logged_drop; uint64_t idr_asked;
 } n;
 static uint64_t now_us(void)
 {
@@ -54,6 +54,11 @@ unsigned char *av_native_begin(size_t size,int idr,uint64_t received_us)
     return data+w+sizeof h;
 drop:
     r->frames_drop++;r->frames_in++;n.need_idr=1;
+    /* Only an IDR ends the drops, and the reader does not know about them: ask the phone. */
+    if(r->reader_pid) {
+        uint64_t now=now_us();
+        if(!n.idr_asked || now-n.idr_asked>=1000000u) {n.idr_asked=now;r->want_idr=1;}
+    }
     if(r->reader_pid && r->frames_drop-n.logged_drop>=30 && n.log){
         n.logged_drop=r->frames_drop;
         n.log("V47 ring: drops=%u",(unsigned)r->frames_drop);
