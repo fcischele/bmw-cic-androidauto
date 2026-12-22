@@ -570,7 +570,7 @@ static int live_reap() {
     int st = 0; int r = waitpid(g_dsp_pid, &st, WNOHANG);
     int error = r < 0 ? errno : 0;
     if (r < 0 && error != ECHILD) return 0;
-    if (r == g_dsp_pid || r < 0) { g_dsp_pid = 0; alog_val("cicaalive exit status", st); if (r == g_dsp_pid) live_exit_seen(st); return 1; }
+    if (r) { g_dsp_pid = 0; alog_val("cicaalive exit status", st); if (r > 0) live_exit_seen(st); return 1; }
     return 0;
 }
 /* The HMI menu (cid 256) sits above the video layer (cid 28): give the logical layer
@@ -1644,7 +1644,7 @@ struct NativeBackend {
         int st = 0; int r = waitpid(g_dsp_pid, &st, WNOHANG); int error = r < 0 ? errno : 0;
         if (r == 0) return 0;
         if (r < 0 && error != ECHILD) return 0;
-        g_dsp_pid = 0; alog_val("cicaalive exit", st);
+        g_dsp_pid = 0; alog_val("cicaalive exit", st); if (r > 0) live_exit_seen(st);
         return r < 0 || st != 0 ? 2 : 1;
     }
 };
