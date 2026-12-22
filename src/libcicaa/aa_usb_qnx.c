@@ -323,6 +323,7 @@ static int still_dead(void)
 }
 /* The connection kept over a dead link: io-usb restarted if the phone is still stuck, else just closed.
  * usbd_disconnect only once io-usb is gone (it waits for a stuck one, not for a dead one). 0 or -1. */
+static int g_iousb_down;   /* stopped by us and not up again: the next open tries once more */
 static int dead_restart(void)
 {
     int rc;
@@ -338,6 +339,7 @@ static int dead_restart(void)
     pthread_mutex_lock(&g_mx); g_ninst = 0; pthread_mutex_unlock(&g_mx);
     g_dead = 0;
     rc = aa_iousb_start(LG);
+    g_iousb_down = rc != 0;
     aa_ehci_log(LG, rc == 0 ? "after the restart" : "after the failed restart");
     return rc;
 }
@@ -356,8 +358,15 @@ int aa_usb_open(aa_log_fn lg, aa_status_fn st, int wait_s, aa_transport_t *t)
     if (g_conn && dead_restart() != 0) return -1;
     memset(&cp, 0, sizeof cp);
     cp.vusb = USB_VERSION; cp.vusbd = USBD_VERSION;
-    cp.ident = &any; cp.funcs = &funcs; cp.connect_wait = USBD_CONNECT_WAIT;
+    cp.ident = &any; cp.funcs = &funcs; cp.connect_wait = g_iousb_down ? 5 : USBD_CONNECT_WAIT;
     rc = usbd_connect(&cp, &g_conn);
+    if (rc && g_iousb_down) {   /* (it may also have come up late) */
+        lg("USB io-usb still down: starting it again");
+        g_conn = 0;
+        if (aa_iousb_start(lg) != 0) return -1;
+        rc = usbd_connect(&cp, &g_conn);
+    }
+    if (!rc) g_iousb_down = 0;
     lg("USB usbd_connect rc=%d (%s)", rc, rc ? strerror(rc) : "ok");
     if (rc) return -1;
     memset(&hi, 0, sizeof hi);
