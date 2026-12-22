@@ -299,7 +299,10 @@ if [ -f "$CPLD/dspload" ] && cp "$CPLD/dspload" "$CV" && chmod 755 "$CV" && "$V"
  elif "$CV" image 2026684; then            # CIC 0947B (2009)
   SB="$CPLD/h264blob_2026684.bin"; DSPMODEL=2026684; DSPSIZE=2026684
  else
-  echo DSP_PATCH_FAILED_UNKNOWN_DSP_IMAGE; prog "ERR UNKNOWN DSP IMAGE"; flush; exit 83
+  echo DSP_PATCH_FAILED_UNKNOWN_DSP_IMAGE
+  prog "46 COPYING DSP IMAGE TO USB"
+  dump /mnt/EFS_RO/DSP/DM642/dvd_dm642.bin dvd_dm642.bin 46 "COPYING DSP IMAGE"
+  prog "ERR UNKNOWN DSP IMAGE"; flush; exit 83
  fi
  echo "CPR_BLOB_FILE $SB"
  if [ -f "$SB" ] && "$CV" blob "$SB"; then
@@ -327,12 +330,6 @@ if [ -f "$CPLD/dspload" ] && cp "$CPLD/dspload" "$CV" && chmod 755 "$CV" && "$V"
   else echo "CPR_DSP_PATCH_FAILED rc=$RC: STOPPED (no fallback to libavc)"; prog "ERR CPR DSP PATCH FAILED RC $RC"; flush; exit 87; fi
  else echo "CPR_BLOB_BAD: STOPPED (no fallback to libavc)"; prog "ERR CPR BLOB REFUSED"; flush; exit 87; fi
 else echo "CPR_DSP_MISSING: no cpldsp/ on the stick: STOPPED"; prog "ERR NO DSP DECODER ON THE STICK"; flush; exit 87; fi
-if [ -z "$DSPP" ]; then
- echo DSP_PATCH_FAILED_UNKNOWN_DSP_IMAGE
- prog "46 COPYING DSP IMAGE TO USB"
- dump /mnt/EFS_RO/DSP/DM642/dvd_dm642.bin dvd_dm642.bin 46 "COPYING DSP IMAGE"
- flush; exit 83
-fi
 inst /tmp/aap_dsp.bin "$DIR/dvd_dm642_aa.bin" 644 || { flush; exit 83; }
 rm -f /tmp/aap_dsp.bin
 if [ "$HDREADY" = 1 ]; then

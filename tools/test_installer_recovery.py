@@ -36,7 +36,7 @@ cp() {
 helper = """#!/bin/sh
 case "$1" in
  verify) cmp -s "$2" "$3";;
- image) [ "$2" = 2363004 ];;
+ image) [ "$FAIL" != image ] && [ "$2" = 2363004 ];;
  patch) [ "$FAIL" != dsp ] && echo image > "$2";;
  sysreboot) [ "$FAIL" != restart ] || exit 1
  rm -f dev/shmem/aap.reboot_pending dev/shmem/aap.runtime dev/shmem/aap.loaded
@@ -86,6 +86,13 @@ with tempfile.TemporaryDirectory() as tmp:
         for folder in (flash,alt):
             assert (folder/"AAPlugin.xml").read_text()=="old"
         assert not (base/"reboots").exists()
+    # Unknown DSP image: the car's own image goes to the stick.
+    stock = base/"mnt/EFS_RO/DSP/DM642/dvd_dm642.bin"
+    stock.parent.mkdir(parents=True)
+    stock.write_text("stock image")
+    log = run("image",83)
+    assert "UNKNOWN_DSP_IMAGE" in log and "ROLLBACK_OK" in log
+    assert (usb/"AADUMP/dvd_dm642.bin").read_text()=="stock image"
     assert (usb/"AALOGS/1/plugin.log").read_text()=="first"
     # Simulate power loss after replacing the library but before committing.
     prev=hdd/".install-prev"
