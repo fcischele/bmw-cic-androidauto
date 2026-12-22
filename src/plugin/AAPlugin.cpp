@@ -2194,7 +2194,7 @@ static KeyHook g_kh[2] = {
 };
 static int g_keys_tried = 0, g_key_held = 0;
 static void key_forward(int v) {
-    if (!g_dra_mode || !g_aa_input || !g_aa_busy || !g_aa_busy()) return;
+    if (!g_dra_mode || !g_aa_input || !g_aa_busy || !g_aa_busy()) { g_key_held = 0; return; }   /* a key held when the session ended */
     int code = v == 1 ? 87 : v == 2 ? 88 : 0;             /* KEYCODE_MEDIA_NEXT / _PREVIOUS */
     if (!code) {                                           /* released */
         if (v == 0 && g_key_held) { g_aa_input(CICAA_IN_KEY, g_key_held, 0); g_key_held = 0; }
