@@ -26,6 +26,7 @@ typedef struct {unsigned v,d,c,s,p;} usbd_device_ident_t;
 typedef struct {int vusb,vusbd;usbd_device_ident_t *ident;usbd_funcs_t *funcs;int connect_wait;} usbd_connect_parm_t;
 static usbd_device_instance_t g_inst[MAXDEV];
 static int g_ninst,g_dead,g_gen,opens,closes;
+static unsigned g_try;
 static void *LG;
 static unsigned time_ms;
 static unsigned mono_ms(void){return time_ms;}
