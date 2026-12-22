@@ -1275,9 +1275,20 @@ static bool route_due(unsigned long start, unsigned long now) {
 static bool route_allowed(unsigned long age, bool shown, bool voice, bool writer, int conn) {
     return age <= 2500UL && shown && !voice && writer && conn == 0x80;
 }
+/* Writer gone while our connection is up: the connection is removed and the normal start brings both up
+ * again. After more than DSESS_MAX_LOST losses in one AA session: given up, the CIC's own source plays. */
+#define DSESS_MAX_LOST 5
+static volatile int g_dsess_lost;
+static bool dsess_gave_up() { return g_dsess_lost > DSESS_MAX_LOST && !g_dsess_conn; }
 static int dsess_dirty() {
     if (media_check_due() || route_due(g_start_route_ms, mono_ms())) return 1;
     if (g_renew_seen && mono_ms() - g_renew_at > RENEW_QUIET_MS) return 1;
+    if (dsess_want()) {
+        static unsigned long looked = 0;   /* once a second: is the writer still alive? */
+        const unsigned long now = mono_ms();
+        if (dsess_gave_up()) return g_dspaux_pid != 0;
+        if (g_dsess_conn && now - looked >= 1000UL) { looked = now; return 1; }
+    }
     return dsess_want() ? (!g_dsess_conn || g_dspaux_pid || file_exists(DRA_STALL_FLAG))
                         : (g_dsess_pid || g_dsess_conn || g_dsess_old || g_dspaux_pid || g_dspaux_set);
 }
@@ -1296,6 +1307,20 @@ static void dsess_rebuild(const char* why) {
     alog(why); alog_val("dsp audio: rebuild remove rc", rc);
     rc = media_request(g_dsess_conn);
     alog_val("dsp audio: rebuild build rc", rc); alog_val("dsp audio: handle", g_dsess_h);
+}
+/* HMI thread. A prompt or the Assistant is not interrupted: the removal waits for its end. */
+static void dsess_writer_check() {
+    if (g_dsess_pid > 0) {
+        int st = 0, r = waitpid(g_dsess_pid, &st, WNOHANG);
+        if (r == g_dsess_pid || (r < 0 && errno == ECHILD)) { alog_val("dsp audio: writer exited", st); g_dsess_pid = 0; }
+    }
+    if (g_dsess_pid || !g_dsess_conn || !dsess_want() || g_speech_have) return;
+    typedef int (*Connection)(void*, unsigned short, unsigned short);
+    int rc = ((Connection)iba_a(0x08b9d460UL))(iba_cm(0x760), g_dsess_h, (unsigned short)g_dsess_conn);
+    g_dsess_conn = 0; g_media_status = MEDIA_IDLE; g_start_route_ms = 0;
+    g_dsess_lost = g_dsess_lost + 1;
+    alog_val("dsp audio: writer lost, remove rc", rc); alog_val("dsp audio: writer lost, times", g_dsess_lost);
+    if (dsess_gave_up()) alog("dsp audio: writer keeps failing, no AA music until the next session");
 }
 /* HMI thread: retain ownership until a later tick reaps the child. */
 static int g_dspaux_timed_out;
@@ -1358,8 +1383,9 @@ static void dsess_apply() {
         }
     }
     if (g_dsess_old > 0) { int st = 0; if (waitpid(g_dsess_old, &st, WNOHANG) != 0) g_dsess_old = 0; }
-    if (g_dsess_pid > 0) { int st = 0; if (waitpid(g_dsess_pid, &st, WNOHANG) == g_dsess_pid) { alog_val("dsp audio: writer exited", st); g_dsess_pid = 0; } }
+    dsess_writer_check();
     if (dsess_want()) {
+        if (dsess_gave_up()) { dspaux_poll(); return; }
         if (g_dsess_conn && file_exists(DRA_STALL_FLAG)) dsess_rebuild("dsp audio: writer reports stall");
         if (!g_dsess_path) {                                 /* 1) choose the path */
             if (dspaux_poll() == -1) return;                 /* dec2 (or the last display's aux1) still running */
@@ -1409,7 +1435,7 @@ static void dsess_apply() {
     }
     g_media_status = MEDIA_IDLE; g_dsess_conn = 0; g_dsess_path = 0;
     if (g_dsess_pid > 0) { kill(g_dsess_pid, 15 /* SIGTERM */); alog_val("dsp audio: stop writer", g_dsess_pid); g_dsess_old = g_dsess_pid; }
-    g_dsess_pid = 0; g_dsess_ms = 0; g_dspaux_failed = 0;
+    g_dsess_pid = 0; g_dsess_ms = 0; g_dspaux_failed = 0; g_dsess_lost = 0;
     if (dspaux_poll() == -1) return;                         /* dec2 or aux1 still running */
     if (g_dspaux_set && !g_dsess_old) dspaux_start("aux1");  /* writer gone: AUX1 back */
 }
