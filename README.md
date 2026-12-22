@@ -175,7 +175,7 @@ python tools/build.py
 | `MBEDTLS_DIR` | `third_party/mbedtls` |
 
 Output: `out/usb/` (stick content) and `out/AAPlugin-<version>.zip`. A head-unit
-certificate in `certs/` (`*.crt` + `*.key`, git-ignored) is added to the stick as
+certificate in `certs/` (`*.crt` + `*.key`, included in this private repo) is added to the stick as
 `AAHU.CRT` / `AAHU.KEY`. `python tools/build_uninstaller.py` (after a build) makes
 `out/AAPlugin-Uninstaller-<version>.zip`.
 The car's libraries are not needed: link stubs are generated from `tools/`.
