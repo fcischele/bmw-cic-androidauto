@@ -321,7 +321,8 @@ uint32_t avcd_decode(avcd_t *d, const uint8_t *buf, uint32_t len, uint32_t ts,
     }
 
     if (rc < 0) {
-        out->error_code = (uint32_t)(-rc);
+        /* bit 10 = corrupted data: without a status bit vdd reports no error and the host asks for no key frame */
+        out->error_code = (uint32_t)(-rc) | 0x400u;
         if (rc == C64AVC_ERR_UNSUPPORTED) {
             out->error_code |= 0x200u; /* unsupported feature bit */
         }
