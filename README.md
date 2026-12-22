@@ -78,6 +78,9 @@ from your own image and swapped in RAM only. Every CIC restart starts from the o
 
 ## Installation
 
+**New here? Follow the [step-by-step installation guide](docs/INSTALL.md)**, with pictures and
+solutions to common problems. In short:
+
 1. Download `AAPlugin-<version>.zip` from [Releases](../../releases).
 2. Extract it to the **root** of a FAT32 USB stick (`copie_scr.sh`, `AAP/`, `AAHU.CRT`, `AAHU.KEY`).
 3. Start the car and wait until the CIC has **fully started**.
