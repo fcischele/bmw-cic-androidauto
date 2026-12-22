@@ -853,7 +853,7 @@ static int dispatch(aa_t *a, int *stage, char *summary, size_t sn)
         if (id == AV_START) {
             hexline(a, "AA video start", b, n);
             /* field 1 = session id */
-            if (n >= 2 && b[0] == 0x08) a->vsession = b[1] & 0x7f;
+            { unsigned long id1 = 0; int has = 0; if (!audio_uint(b, n, 1, &id1, &has) && has) a->vsession = (int)id1; }
             if (av_open(a->lg, a->hd ? 1280 : 800, a->hd ? 720 : 480)) { snprintf(summary,sn,"V13 adapter not available"); return 1; }
             if (*stage < 6) *stage = 6;
             snprintf(summary, sn, "VIDEO START session %d", a->vsession);
