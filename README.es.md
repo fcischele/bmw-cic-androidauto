@@ -37,6 +37,7 @@ La codificación `REMOTE_HMI` del CIC debe estar en `aktiv`; si no, la entrada n
 | | |
 |---|---|
 | [Instalación](docs/guide/install.md) | Instalar, actualizar, desinstalar |
+| [E90 LCI, febrero de 2009](docs/guide/e90-lci-2009.md) | Qué comprobar en un CIC antiguo |
 | [Uso](docs/guide/usage.md) | Página del plugin, botones, música |
 | [Problemas](docs/guide/troubleshooting.md) | Mensajes de error, cómo informar de un fallo |
 | [Ajustes opcionales](docs/guide/settings.md) | Imagen, GPS, teclas, volante a la derecha |

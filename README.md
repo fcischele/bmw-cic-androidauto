@@ -29,8 +29,9 @@ Phone calls go through the car's Bluetooth (HFP), as usual.
 **CIC HIGH only.** NBT, NBT EVO, CIC MID and CCC are not supported.
 
 The plugin needs two things to match your car: the **HmiMain build** (the CIC's HMI
-software) and the **DSP image**. The installer checks both and touches nothing if they are
-unknown. Both are written to `AAINSTALL.TXT` and `AASETTINGS.TXT` on the install stick.
+software) and the **DSP image**. The installer checks the DSP image and stops, putting the
+previous files back, if it is unknown. The plugin checks HmiMain when it runs: if it is unknown,
+the page says `Different HmiMain: not compatible` and Android Auto does not start.
 
 Legend: ✅ confirmed in a car with Android Auto · 🟢 supported, waiting for a first AA report · 🧪 experimental
 
@@ -89,6 +90,7 @@ covers what the car needs, the certificate, updating and uninstalling.
 | | |
 |---|---|
 | [Installation](docs/guide/install.md) | Install, update, uninstall |
+| [E90 LCI, February 2009](docs/guide/e90-lci-2009.md) | What to check on an early CIC |
 | [Using Android Auto](docs/guide/usage.md) | Plugin page, buttons, music source |
 | [Troubleshooting](docs/guide/troubleshooting.md) | Error messages, reporting a problem |
 | [Optional settings](docs/guide/settings.md) | Picture, GPS, keys, right-hand drive |
