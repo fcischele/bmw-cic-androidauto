@@ -10,6 +10,7 @@ code = r"""
 typedef unsigned _uint32;
 static unsigned char g_bin[16384];
 static unsigned g_last_in, posts, fail;
+static int g_broken;
 #include <pthread.h>
 #include <time.h>
 struct usbd_urb;
@@ -31,7 +32,13 @@ static int post(void) {
 #define usbd_urb_status(u,s,g) (*(s)=1,*(g)=16384)
 #define USBD_URB_STATUS_MASK 255
 #define USBD_STATUS_CMP 1
-""" + source[source.index("static int post_in("):source.index("/* Is the phone")] + r"""
+#define DEAD_MS 4500
+#define usbd_abort_pipe(p) ((void)0)
+#define aa_ehci_log(...) ((void)0)
+static unsigned char g_bout[16384 + 64];
+static int g_dead, g_dead_inst, g_acc_inst;
+static pthread_mutex_t g_mx = PTHREAD_MUTEX_INITIALIZER;
+""" + source[source.index("static int t_send("):source.index("/* Is the phone")] + r"""
 int main(void) {
     unsigned char data[16384];
     assert(t_recv(0,data,16384,10)==0 && posts==1 && g_in_pending);
@@ -52,6 +59,9 @@ int main(void) {
     assert(t_recv(0,data,16384,3)==16384 && data[0]==3 && !g_in_pending);
     assert(!input_wake);
     assert(t_recv(0,data,16384,5)==16384 && posts==5 && g_in_pending && data[16383]==4);
+    /* A failed send ends the session at once: no other send or receive on that link. */
+    fail=1; completed=1;
+    assert(t_send(0,data,100)==-1 && !g_dead && t_send(0,data,100)==-1 && t_recv(0,data,16384,5)==-1 && posts==5);
 }
 """
 with tempfile.TemporaryDirectory() as tmp:
