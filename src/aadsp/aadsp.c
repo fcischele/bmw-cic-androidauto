@@ -492,6 +492,7 @@ static int ring_main(int dec)
     long long tok, ceil_cap, burst_tok;
     unsigned tok_at, signal_reported = 0;
     int rc, first = 1, cur = 0;
+    pid_t parent = getppid();
     signal(SIGTERM, on_term); signal(SIGINT, on_term); signal(SIGPIPE, SIG_IGN);
     if (g_log) alog_open(g_log);
     packs_per = read_num(AAP_DIR "/dra300_packs.txt", PACKS_MAX, 1, PACKS_MAX);
@@ -520,6 +521,7 @@ restart:
         unsigned now = now_ms(), b, p, fill = 0, wait0;
         unsigned sg[2 + 3 * 8];
         unsigned char *base;
+        if (getppid() != parent) { lg("parent gone -> exit"); break; }
         if (g_kicked) {
             lg("decoder taken by another client (kicked=%u) -> start again", g_kicked);
             if (++restarts > 500u) { lg("RESULT too many restarts"); goto out; }

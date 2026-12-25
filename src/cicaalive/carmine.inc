@@ -160,6 +160,10 @@ static int cm_inflight(unsigned long sent)
     }
     d = (int32_t)((uint32_t)(sent - fc.base_sent) - (calls - fc.base_pics));
     if (d < 0) { fc.base_pics = calls; fc.base_sent = sent; d = 0; }
+    if (d > 0 && calls != fc.base_pics) {   /* the DSP counts only pictures it returned: a damaged one never comes */
+        long k = (long)cpr_recent(now_us());
+        if (d > k) { fc.base_sent += (unsigned long)(d - k); d = k; }
+    }
     return (int)d;
 }
 
@@ -287,7 +291,15 @@ static void *cm_thread(void *u)
 /* fault handler / exit: nothing of the screen is ours here (the plugin hands L1 back) */
 static void cm_emergency(void)
 {
+    static volatile int off;
     unlink(AAP_ST_SHM);
+    /* The DSP writes its clock block into our mailbox page every 20 ms and reads the enable word every 16th time:
+       off, and the page stays ours until it has seen that (else it writes into the page's next owner). */
+    if (cpr.mbx && !off) {
+        off = 1;
+        cpr.mbx[0x80 / 4 + 3] = 0; cpr.mbx[3] = 0;
+        usleep(400000);
+    }
 }
 
 /* the plugin's L1 surfaces (AAP_L1_SHM "AAL1 n stride bus0 bus1 bus2"): 0 ok */

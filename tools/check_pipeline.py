@@ -24,7 +24,10 @@ code = """
 static struct { int ready; unsigned session; } cm;
 static int dec_ok; static uint32_t dec_n;
 static int cpr_decoded(uint32_t *p) { if (!dec_ok) return -1; *p=dec_n; return 0; }
+static struct { uint32_t sent; uint64_t sent_us[64]; } cpr; static uint64_t t_us;
+static uint64_t now_us(void) { return t_us; }
 """
+code += section("cicaalive/cpr.inc","static unsigned cpr_recent","/* pictures decoded by the DSP")
 code += section("cicaalive/carmine.inc","static struct { uint32_t session, base_pics","static void *cm_thread")
 code += section("cicaalive/live.inc","static uint32_t ring_newest_idr","static uint32_t g_rec_taken")
 code += """
@@ -69,12 +72,17 @@ int main(void)
     (void)fc_first;
     cm.ready=1; cm.session=7;
     assert(cm_inflight(0)==-1);            /* no mailbox */
-    dec_ok=1; dec_n=150;
+    dec_ok=1; dec_n=150; cpr.sent=5;       /* 5 pictures sent just now */
     assert(cm_inflight(3)==0);             /* base */
     assert(cm_inflight(5)==2);             /* 2 sent, none decoded */
     dec_n++; assert(cm_inflight(5)==1);
     dec_n+=5; assert(cm_inflight(5)==0);   /* more decoded than sent: rebased */
     cm.session=8; assert(cm_inflight(9)==0);
+    dec_n++; assert(cm_inflight(12)==2);
+    t_us=600000; assert(cm_inflight(12)==0);   /* 2 never came back: lost, not on the way for ever */
+    cpr.sent_us[5]=t_us; cpr.sent=6; assert(cm_inflight(13)==1);
+    { const unsigned char two[]={0,0,0,2,0x41,1, 0,0,0,2,0x41,2}, idr[]={0,0,0,2,0x67,1, 0,0,0,2,0x65,2}, bad[]={0,0,0,9,0x41,1};
+      assert(rec_slices(two,sizeof two)==2 && rec_slices(idr,sizeof idr)==1 && !rec_slices(bad,sizeof bad)); }
     memcpy(b+84,&rec,sizeof rec); rec.idr=1;
     memcpy(b,&rec,sizeof rec); memcpy(b+28,&rec,sizeof rec);
     assert(ring_newest_idr(b,128,84,56,&skip)==28 && skip==2);

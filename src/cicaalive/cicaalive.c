@@ -236,8 +236,8 @@ static int dsp_open(void)
     rc = dspipc_create("/dev/dspipc/dm642.0/", &d.h); lg("dspipc_create rc=%d h=%p", rc, d.h); if (rc) { d.h = 0; return -1; } /* create may leave 2 in the output */
     rc = dspipc_alloc(d.h, 0x840c, &d.mem); lg("dspipc_alloc rc=%d ptr=%p id=%d", rc, (void *)d.mem.ptr, d.mem.id); if (rc) return -1;
     d.have_mem = 1; memset(d.mem.ptr, 0xff, 0x840c);
-    rc = dspipc_opencommandchannel_prio(d.h, 0x15, on_cmd, &d, &d.dbg, 10); lg("open dbg 0x15 rc=%d", rc);
-    rc = dspipc_opencommandchannel_prio(d.h, 0x14, on_cmd, &d, &d.cmd, 10); lg("open cmd 0x14 rc=%d", rc); if (rc) return -1;
+    rc = dspipc_opencommandchannel_prio(d.h, 0x15, on_cmd, &d, &d.dbg, 10); lg("open dbg 0x15 rc=%d", rc); if (rc) d.dbg = 0;   /* a failed open may leave junk in the output */
+    rc = dspipc_opencommandchannel_prio(d.h, 0x14, on_cmd, &d, &d.cmd, 10); lg("open cmd 0x14 rc=%d", rc); if (rc) { d.cmd = 0; return -1; }
     { int t, busy = 0; for (t = 0; t < 20; t++) {
         if (stop_requested()) return -1;
         rc = dspipc_openstreamchannel_prio(d.h, 0x20, on_strm, on_buf, &d, &d.strm, 10); lg("open stream 0x20 rc=%d try=%d", rc, t);
@@ -351,10 +351,10 @@ static int pkt_flush(void)
     if (rc) { lg("senddata mra=%u rc=%d", (unsigned)d.mra, rc); return -1; }
     /* Check for a disconnect only on slow returns, off the normal frame path. */
     d.pending = 1;
-    clock_gettime(CLOCK_REALTIME, &t);
     {
         int ticks;
         for (ticks = 0; ticks < 40; ++ticks) {
+            clock_gettime(CLOCK_REALTIME, &t);      /* each tick anew: a clock step costs one tick, not all 40 */
             t.tv_nsec += 250000000L;
             if (t.tv_nsec >= 1000000000L) { t.tv_nsec -= 1000000000L; ++t.tv_sec; }
             pthread_mutex_lock(&d.mu);

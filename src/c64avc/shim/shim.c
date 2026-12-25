@@ -1068,7 +1068,7 @@ static void shim_feed(shim_inst_t *s, const uint8_t *nal, uint32_t len)
             shim_stats.accumulate = 1;
             LOG((L, "avc: slice at MB %d (type %d): several slices per picture, collecting pictures from now",
                  first_mb, type));
-            if (s->in_vcl && (s->in_first_type == 5 || SHIM_SWITCH_REDECODE_P)) {
+            if (s->in_vcl && (s->in_first_type == 5 || SHIM_SWITCH_REDECODE_P) && s->in_len + len + 4 <= SHIM_IN_BYTES) {
                 buf_append(s->in_buf, &s->in_len, nal, len);
                 s->in_vcl++;
             } else {

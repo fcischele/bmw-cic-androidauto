@@ -448,9 +448,12 @@ def main():
         z.write(ROOT / 'NOTICE.md', 'AAPLUGIN-NOTICE.md')
         z.write(mbedtls / 'LICENSE', 'MBEDTLS-LICENSE.txt')
         z.writestr('AAPLUGIN-INSTALL.txt',
-                   f'AAPlugin {ver} - Android Auto for BMW CIC HIGH (CIC C1A or C13)\r\n'
-                   'Extract everything to the root of a FAT32 USB stick, add your AA head-unit\r\n'
-                   'certificate as AAHU.CRT + AAHU.KEY (PEM), plug it in and restart the CIC.\r\n'
+                   f'AAPlugin {ver} - Android Auto for BMW CIC HIGH\r\n'
+                   'Extract everything to the root of a FAT32 USB stick'
+                   + ('.\r\n' if have_certs else ', add your AA head-unit\r\n'
+                      'certificate as AAHU.CRT + AAHU.KEY (PEM).\r\n') +
+                   'Start the CIC, wait until it is fully up, then plug the stick in and wait\r\n'
+                   'for the result on the screen.\r\n'
                    'Details: https://github.com/josemalm32/bmw-cic-androidauto\r\n')
     print(f'Release zip: {rel}')
     if have_certs:
