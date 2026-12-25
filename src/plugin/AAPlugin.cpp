@@ -244,7 +244,7 @@ static void keymap_load() {
     int vals[2], k = 0, v = 0, in = 0;
     for (int i = 0; i <= n; ++i) {
         char c = b[i];
-        if (c >= '0' && c <= '9') { v = v * 10 + (c - '0'); in = 1; continue; }
+        if (c >= '0' && c <= '9') { if (v < 10000) v = v * 10 + (c - '0'); in = 1; continue; }   /* capped: no wrap to a negative index */
         if (in) { vals[k++] = v; v = 0; in = 0; }
         if (k == 2) { if (vals[0] < 64) g_keymap[vals[0]] = (unsigned short)vals[1]; k = 0; }
         if (c == '\n') k = 0;
@@ -644,7 +644,7 @@ static void menu_hold(long now) {
     (void)now;
     if (g_cam_view || !g_menu_hidden || !g_menu_hold_on || !g_lmgr_show) return;
     if (!g_l1_listed) {
-        if (!aal1_flips()) return;   /* no picture on L1 yet: the HMI stays on screen */
+        if (aal1_state() != 2) return;   /* L1 not taken: no picture of this session on it yet, the HMI stays on screen */
         g_l1_listed = 1; seen = n;
         int cids[1] = {l1_cid()}; int rc = g_lmgr_show(cids, 1, 0); aal1_assert();
         alog_val("L1 show list at the first picture, cid", cids[0]); alog_val("L1 show list rc", rc);
@@ -846,11 +846,12 @@ static void cam_tick() {
  * DSP session and the decoder keep running, so coming back is immediate (no IBA start, no new DSP session, no IDR). */
 /* g_park_want: defined above (key_dispatch hides AA at once) */
 /* (g_parked, g_park_drop: above cam_tick) */
+static int live_late_reap();
 static void park_tick(bmw::PluginApp* app) {
     if (g_park_drop) { g_park_drop = 0; g_parked = 0; g_park_want = 0; unlink(AAP_PARK_FLAG); return; }
     if (g_main_pending) {
         if (g_live_disp) g_main_pending = 0;                       /* AA shown again meanwhile */
-        else if (!g_l1_shown && !g_cam_view && g_hmi_show_tries < 0 && !g_dsp_pid) {
+        else if (!g_l1_shown && !g_cam_view && g_hmi_show_tries < 0 && live_late_reap()) {
             g_main_pending = 0; alog("AA stopped: plugin page"); app->triggerEvent(EVENT_MAIN);
         }
     }
@@ -877,7 +878,9 @@ static void iba_do(bmw::PluginApp* app, int stopping) {
     if (pthread_self() != g_iba_tid) { iba_ui(app, "Action outside the HMI thread"); return; }
     if (!g_iba.ready) { if (!stopping) iba_check(app); return; }
     if (g_iba_suspended) { iba_ui(app, "Callback outside the HMI thread"); return; }
-    if (g_cam_view) return;              /* camera guard: the sink is HmiMain's until the view is gone */
+    /* camera guard: the sink is HmiMain's until the view is gone. A stop still goes through (the list is HmiMain's
+       already): held back, it timed out and L1 was taken again after the view with no session behind it. */
+    if (g_cam_view && !stopping) return;
     g_iba.expire(mono_ms());
     if (stopping) g_iba.stopping = 1;
     IbaOp op = g_iba.next();
@@ -1120,6 +1123,7 @@ static void speech_released(int ok) {
     alog_val("speech: released conn", had); alog_val("speech: release ok", ok);
     if (!speech_target()) dsess_rebuild("dsp audio: after speech");   /* the voice connection may have suspended ours */
 }
+static int g_sp_late; static unsigned short g_sp_late_h;   /* request given up without an answer */
 static void speech_refused(long now) {
     g_sp.st = SP_IDLE; ++g_sp.tries; g_sp.retry_at = now + SPEECH_RETRY_MS;
     alog_val("speech: refused conn", g_sp.conn); alog_val("speech: attempt", g_sp.tries);
@@ -1128,6 +1132,14 @@ static void speech_refused(long now) {
 }
 /* From the audio connection listeners: 1 if the answer was ours. */
 static int speech_result(int release, unsigned short h, int ok) {
+    /* Answer after SPEECH_ACK_MS: the connection is up, so it is held (and released by speech_apply when nobody
+       wants it), also while the same one is being asked for again. */
+    if (!release && g_sp_late && h == g_sp_late_h && pthread_self() == g_iba_tid) {
+        int conn = g_sp_late; g_sp_late = 0;
+        alog_val("speech: late answer, conn", conn); alog_val("speech: late answer ok", ok);
+        if (ok && (g_sp.st == SP_IDLE || (g_sp.st == SP_REQ && g_sp.conn == conn))) { g_sp.conn = conn; g_sp.h = h; speech_granted(); }
+        return 1;
+    }
     if (!speech_in_flight() || h != g_sp.h || release != (g_sp.st == SP_REL)) return 0;
     if (pthread_self() != g_iba_tid) { g_iba_suspended = 1; return 1; }
     if (g_sp.st == SP_REQ) { if (ok) { alog_val("speech: confirmed conn", g_sp.conn); alog_val("speech: listed at ACK", audio_listed(g_sp.conn)); speech_granted(); } else speech_refused(mono_ms()); }
@@ -1157,7 +1169,7 @@ static void speech_apply() {
             int listed = audio_listed(g_sp.conn);
             alog_val("speech: no ACK, listed", listed);
             if (listed == 1) speech_granted();
-            else speech_refused(now);
+            else { g_sp_late = g_sp.conn; g_sp_late_h = g_sp.h; speech_refused(now); }
         }
         else {
             int listed = audio_listed(g_sp.conn);
@@ -1340,7 +1352,10 @@ static int dspaux_poll() {
     g_dspaux_pid = 0;
     int code = r < 0 || (st & 0x7f) ? 255 : (st >> 8) & 0xff;
     alog_val(g_dspaux_mode == 'd' ? "dsp audio: aux dec2 exit code" : "dsp audio: aux aux1 exit code", code);
-    if (g_dspaux_mode == 'd') { if (code == 0) g_dspaux_set = 1; else g_dspaux_failed = 1; }
+    if (g_dspaux_mode == 'd') {
+        if (code != 0) g_dspaux_failed = 1;
+        g_dspaux_set = code == 0 || file_exists("/dev/shmem/aap.aux");   /* killed after the rename: AUX1 is put back at the end too */
+    }
     else g_dspaux_set = 0;              /* aux1 failed (7): AUX-in stays on DEC2 until the CIC restarts; never retried in a loop */
     g_dspaux_mode = 0;
     return 0;
@@ -1389,8 +1404,8 @@ static void dsess_apply() {
         if (g_dsess_conn && file_exists(DRA_STALL_FLAG)) dsess_rebuild("dsp audio: writer reports stall");
         if (!g_dsess_path) {                                 /* 1) choose the path */
             if (dspaux_poll() == -1) return;                 /* dec2 (or the last display's aux1) still running */
-            if (g_dspaux_set) { g_dsess_path = 1; alog("dsp audio: path 0x80 + decoder 3"); }
-            else if (g_dspaux_failed) { g_dsess_path = 2; alog("dsp audio: aux dec2 failed -> path 0x9A + decoder 1 (shared with the HDD player)"); }
+            if (g_dspaux_failed) { g_dsess_path = 2; alog("dsp audio: aux dec2 failed -> path 0x9A + decoder 1 (shared with the HDD player)"); }
+            else if (g_dspaux_set) { g_dsess_path = 1; alog("dsp audio: path 0x80 + decoder 3"); }
             else if (!file_exists(AAP_AADSP)) { g_dsess_path = 2; alog("dsp audio: aadsp missing (reinstall)"); }
             else { dspaux_start("dec2"); return; }
         }
@@ -1657,7 +1672,11 @@ struct NativeBackend {
     const char* last_message() { return g_iba_msg[0] ? g_iba_msg : "Could not complete the operation."; }
     void message(const char* s) {
         /* AA video on screen -> open our TerminalUI page (iDrive keys come to us). */
-        if (str_eq(s, "Player started.")) { g_live_disp = 1; g_live_disp_ms = mono_ms(); alog("display ON"); app->triggerEvent(EVENT_OPEN_AA); }
+        if (str_eq(s, "Player started.")) {
+            g_live_disp = 1; g_live_disp_ms = mono_ms(); alog("display ON");
+            if (g_cam_view) g_cam_took_aa = 1;               /* camera / PDC on screen: cam_tick opens our page after it */
+            else app->triggerEvent(EVENT_OPEN_AA);
+        }
         else if (g_live_disp && (str_eq(s, "Stopped.") || str_eq(s, "Error; resources released.") || str_eq(s, "Stopping and releasing resources..."))) {
             g_live_disp = 0; alog("display OFF");
             if (g_live_user || g_opt_page) g_main_pending = 1;
@@ -1674,6 +1693,9 @@ struct NativeBackend {
         return r < 0 || st != 0 ? 2 : 1;
     }
 };
+/* cicaalive gone? After a close that took more than 20 s (AUTO_BLOCKED) nobody else looks: the page above waited for
+   ever, the worker with it, and no new display could start. */
+static int live_late_reap() { return !g_dsp_pid || (g_auto_player.phase == AUTO_BLOCKED && live_reap()); }
 static void auto_tick(bmw::PluginApp* app) {
     pthread_mutex_lock(g_auto_mtx);
     int command = g_auto_command; g_auto_command = 0; int abort = g_auto_abort;
@@ -1683,6 +1705,7 @@ static void auto_tick(bmw::PluginApp* app) {
     else {
         if (command == 1) g_auto_player.begin(b, 0, now);
         else if (command == 4) g_auto_player.stop(b, now);
+        if (g_cam_view && g_auto_player.phase == AUTO_STARTING) g_auto_player.step_since = now;   /* start held by the camera guard: no timeout */
         g_auto_player.tick(b, now);
     }
     if (g_hmi_show_tries >= 0 && !g_menu_hidden) hmi_show_back();
@@ -1848,7 +1871,7 @@ static void aa_poll_body() {
     bmw::PluginApp* app = g_app;
     char st[96];
     int live_req = 0;
-    g_live_user = 1; keymap_load();
+    g_live_user = 1; g_focus_left = 0; keymap_load();
     if (g_auto_session && g_recover_hidden) { g_live_user = 0; g_focus_left = 1; }   /* reconnect in the background */
     alog("=== AA session ===");
     show_step(app, "Waiting for phone 20%");
@@ -1888,12 +1911,13 @@ static void aa_poll_body() {
         }
     }
     if (g_poll_quit) { g_aa_polling = 0; alog("AA poll thread: plugin unloading, stopped"); return; }   /* no UI: app is going */
-    if (live_req) { if (g_park_want) g_park_drop = 1; g_park_want = 0; unlink(AAP_PARK_FLAG); alog("AA ended -> stop display"); auto_request(4); }
+    /* not only live_req: connect_aa() starts the display by itself too */
+    if (live_req || g_live_disp || g_l1_shown || auto_busy_control()) { if (g_park_want) g_park_drop = 1; g_park_want = 0; unlink(AAP_PARK_FLAG); alog("AA ended -> stop display"); auto_request(4); }
     int lost = g_aa_lost && g_aa_lost() && !g_user_off;
     if (lost && g_auto_session && picture_ms) picture = false; /* short flaps count as failed starts */
     if (lost) {
         if (picture || !g_auto_session) {
-            g_recover_n = 2; g_recover_since = (unsigned)mono_ms(); g_recover_hidden = !live_req;
+            g_recover_n = 2; g_recover_since = (unsigned)mono_ms(); g_recover_hidden = !live_req || (!g_live_user && !g_cam_took_aa);   /* hidden by the user (not by the camera) */
         }
         alog_val("session broke -> reconnect by itself, attempts left", g_recover_n);
     } else if (picture || !g_auto_session || g_user_off) {
@@ -1928,12 +1952,12 @@ static bool connect_aa(bmw::PluginApp* app, int automatic) {
     location_activate(app);
     keys_install();
     if (g_aa_polling) {             /* AA running in background -> bring it back */
-        g_live_user = 1;
+        g_live_user = 1; g_focus_left = 0;
         if (g_aa_proj && !g_aa_proj() && g_aa_project) g_aa_project();
         /* Start the display right here as well: if the poll thread's earlier request was
            dropped (worker still closing after a quick OPTION -> Connect), pressing Connect
            again now always brings AA back. auto_request() ignores it while busy. */
-        if (!g_live_disp && live_video_ready()) auto_request(1);
+        if (!g_live_disp && live_video_ready() && (!g_aa_busy || g_aa_busy())) auto_request(1);
         return true;
     }
     if (auto_busy_control() || g_l1_shown) {

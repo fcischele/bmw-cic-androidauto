@@ -221,6 +221,7 @@ static void flip_note(flip_stats_t *s, uint32_t now, uint32_t ready, unsigned wa
 static void *flip_main(void *u)
 {
     volatile uint32_t *stv = 0;
+    size_t stv_len = 0;
     uint32_t st_off = 0, session = 0, last_seq = 0, last_w = 0, t = 0;
     unsigned long flips = 0, late = 0;
     flip_stats_t stats = {0};
@@ -241,10 +242,12 @@ static void *flip_main(void *u)
                 continue;
             if ((o != st_off || !stv) && g_bar2.valid && (uint64_t)o + 256u <= g_bar2.size) {
 #ifdef __QNXNTO__
-                void *p = mmap_device_memory(NULL, 4096, PROT_READ | PROT_NOCACHE, 0, g_bar2.cpu + (o & ~4095u));
+                size_t len = ((o & 4095u) + 256u + 4095u) & ~4095u;   /* the block may cross a page */
+                void *p = mmap_device_memory(NULL, len, PROT_READ | PROT_NOCACHE, 0, g_bar2.cpu + (o & ~4095u));
                 if (p != MAP_FAILED) {
                     if (stv)
-                        munmap_device_memory((void *)((uintptr_t)stv & ~(uintptr_t)4095u), 4096);
+                        munmap_device_memory((void *)((uintptr_t)stv & ~(uintptr_t)4095u), stv_len);
+                    stv_len = len;
                     stv = (volatile uint32_t *)((char *)p + (o & 4095u));
                     st_off = o;
                     LOGI(TAG, "DSP status block at VRAM 0x%08x", (unsigned)o);
@@ -284,7 +287,9 @@ static void *flip_main(void *u)
             flip_note(&stats, flip_clock(), ready, (unsigned)wait_us, seq);
         } else memset(&stats, 0, sizeof stats);
         last_seq = seq;
-        if (rc != 0 && rc != L1_FLIP_TAKE_FAILED)
+        if (rc == L1_FLIP_TAKE_FAILED)
+            continue;                 /* not on the screen: no picture counted, the next one tries again */
+        if (rc != 0)
             LOGW(TAG, "l1_flip(%u) rc %d", (unsigned)buf, rc);
         g_flips++;
         if (!flips++)
@@ -300,6 +305,8 @@ int aal1_start(void)
     const char *code = 0;
     char b[96];
     int f, n;
+    if (g_started > 0)
+        l1_new_session();
     if (g_started)
         return g_started > 0 ? 0 : -1;
     g_started = -1;

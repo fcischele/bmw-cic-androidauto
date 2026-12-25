@@ -38,6 +38,19 @@ static uint32_t ring_newest_idr(const unsigned char *rbuf, uint32_t size, uint32
     }
     return best;
 }
+/* slices of a ring record ([length, 4 bytes big-endian][NAL] ...) */
+static unsigned rec_slices(const uint8_t *p, uint32_t n)
+{
+    unsigned k = 0; uint32_t i = 0, l;
+    while (n - i > 4u) {
+        l = (uint32_t)p[i] << 24 | (uint32_t)p[i + 1] << 16 | (uint32_t)p[i + 2] << 8 | p[i + 3];
+        i += 4;
+        if (!l || l > n - i) break;
+        if ((p[i] & 31) == 1 || (p[i] & 31) == 5) k++;
+        i += l;
+    }
+    return k;
+}
 static uint32_t g_rec_taken;        /* ring records consumed (frames_in counts the same) */
 static uint64_t g_vid_gap_us;
 static int g_flowctl = 1;             /* "flowctl": wait while the DSP has >= FC_LIMIT pictures pending */
@@ -358,7 +371,7 @@ static uint32_t limit_video_pts(pts_limit *lim, uint32_t pts, uint32_t lead)
 static int live_once(ring_hdr *r, uint32_t vlead)
 {
     pts_limit limit = {0};
-    uint32_t cfg_gen = 0, last_cfg_n = 0; uint8_t last_cfg[RING_CFGMAX]; int have_hdr = 0, waiting_idr = 1, rc = 0, prefilled = 0, dbg_low = 0, fc_skip = 0, vid_only = 0, cpr_prefix = 0;
+    uint32_t cfg_gen = 0, last_cfg_n = 0; uint8_t last_cfg[RING_CFGMAX]; int have_hdr = 0, waiting_idr = 1, rc = 0, prefilled = 0, dbg_low = 0, fc_skip = 0, vid_only = 0, cpr_prefix = 0; uint32_t tail;
     uint64_t alead = 300000u, last_idr_req = 0, last_stat = 0; unsigned long frames = 0, bytes = 0, skipped = 0;
     unsigned char *rbuf = (unsigned char *)(r + 1);
     pid_t parent = getppid();
@@ -495,15 +508,20 @@ static int live_once(ring_hdr *r, uint32_t vlead)
                         lg("VFLOW waits %lu, longest %u ms, off %lu", g_fc_waits, (unsigned)(g_vf.hold_max / 1000u), g_vf.offs);
                 }
             }
-            if (cpr_prefix) {
+            /* a picture of several slices is decoded only when something follows it: the session SEI, else the last
+               one stays out while the phone's screen is static */
+            tail = cm.ready && rec_slices(rbuf + rp + sizeof h, h.len) > 1 ? cpr.sei_n : 0;
+            if (cpr_prefix || tail) {
                 static unsigned char combo[512 * 1024];
+                uint32_t pre = cpr_prefix ? cm.sei_n : 0;
                 cpr_prefix = 0;
-                if (cm.sei_n + h.len <= sizeof combo) {
-                    memcpy(combo, cm.sei, cm.sei_n); memcpy(combo + cm.sei_n, rbuf + rp + sizeof h, h.len);
-                    if (video_data(combo, cm.sei_n + h.len) || pkt_flush()) { rc = 1; break; }
+                if (pre + h.len + tail <= sizeof combo) {
+                    memcpy(combo, cm.sei, pre); memcpy(combo + pre, rbuf + rp + sizeof h, h.len);
+                    memcpy(combo + pre + h.len, cm.sei, tail);
+                    if (video_data(combo, pre + h.len + tail) || pkt_flush()) { rc = 1; break; }
                     goto sent;
                 }
-                if (video_data(cm.sei, cm.sei_n)) { rc = 1; break; }
+                if (pre && video_data(cm.sei, pre)) { rc = 1; break; }
             }
             if (video_data(rbuf + rp + sizeof h, h.len) || pkt_flush()) { rc = 1; break; }
 sent:
@@ -584,6 +602,7 @@ static int live_session(ring_hdr *r, uint32_t vlead)
             if (stop_requested()) return 0;
             if (d.recovery < 0) return 3;
             lg("DM642 rebooted: reopen once and request IDR");
+            cm.sei_n = 0;   /* its counters start at 0 again: a new mailbox session, not the old one kept */
             continue;
         }
         if (d.reboot_used && rc) return stop_requested() ? 0 : 3;
