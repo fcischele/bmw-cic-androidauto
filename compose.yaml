@@ -1,0 +1,16 @@
+services:
+  build:
+    build: {context: ., target: build}
+    platform: linux/amd64
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"   # builds/ belongs to you, not to root
+    environment:
+      - PREBUILT_DSP_ZIP
+    volumes:
+      - .:/src
+  emu:
+    build: {context: ., target: emu}
+    platform: linux/amd64
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    tmpfs: ["/mnt/hbdebug:mode=1777", "/dev/shmem:mode=1777"]   # the car's folders
+    volumes:
+      - .:/src

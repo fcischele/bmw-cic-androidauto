@@ -299,7 +299,10 @@ if [ -f "$CPLD/dspload" ] && cp "$CPLD/dspload" "$CV" && chmod 755 "$CV" && "$V"
  elif "$CV" image 2026684; then            # CIC 0947B (2009)
   SB="$CPLD/h264blob_2026684.bin"; DSPMODEL=2026684; DSPSIZE=2026684
  else
-  echo DSP_PATCH_FAILED_UNKNOWN_DSP_IMAGE; prog "ERR UNKNOWN DSP IMAGE"; flush; exit 83
+  echo DSP_PATCH_FAILED_UNKNOWN_DSP_IMAGE
+  prog "46 COPYING DSP IMAGE TO USB"
+  dump /mnt/EFS_RO/DSP/DM642/dvd_dm642.bin dvd_dm642.bin 46 "COPYING DSP IMAGE"
+  prog "ERR UNKNOWN DSP IMAGE"; flush; exit 83
  fi
  echo "CPR_BLOB_FILE $SB"
  if [ -f "$SB" ] && "$CV" blob "$SB"; then
@@ -327,12 +330,6 @@ if [ -f "$CPLD/dspload" ] && cp "$CPLD/dspload" "$CV" && chmod 755 "$CV" && "$V"
   else echo "CPR_DSP_PATCH_FAILED rc=$RC: STOPPED (no fallback to libavc)"; prog "ERR CPR DSP PATCH FAILED RC $RC"; flush; exit 87; fi
  else echo "CPR_BLOB_BAD: STOPPED (no fallback to libavc)"; prog "ERR CPR BLOB REFUSED"; flush; exit 87; fi
 else echo "CPR_DSP_MISSING: no cpldsp/ on the stick: STOPPED"; prog "ERR NO DSP DECODER ON THE STICK"; flush; exit 87; fi
-if [ -z "$DSPP" ]; then
- echo DSP_PATCH_FAILED_UNKNOWN_DSP_IMAGE
- prog "46 COPYING DSP IMAGE TO USB"
- dump /mnt/EFS_RO/DSP/DM642/dvd_dm642.bin dvd_dm642.bin 46 "COPYING DSP IMAGE"
- flush; exit 83
-fi
 inst /tmp/aap_dsp.bin "$DIR/dvd_dm642_aa.bin" 644 || { flush; exit 83; }
 rm -f /tmp/aap_dsp.bin
 if [ "$HDREADY" = 1 ]; then
@@ -347,7 +344,7 @@ fi
 
 # ---- 2a'. flash copy for HmiMain support: always (once per stick, an existing copy is kept).
 # HmiMain is not a file on the CIC (it lives in the second boot image), so the raw flash
-# is copied (read only): tools/hmi_profile.py --extract fs0.img HmiMain
+# is copied (read only): tools/dev/hmi_profile.py --extract fs0.img HmiMain
 # hmi_profile.txt (written by the plugin) says which profile matched at its last run.
 [ -f "$DIR/hmi_profile.txt" ] && { read HP < "$DIR/hmi_profile.txt"; echo "HMI_PROFILE $HP"; }
 # Slow (minutes): only when the stick asks for it with an AAP/dumpflash file.
@@ -538,7 +535,7 @@ done
 # an unchanged install. Leave USB contents and the reboot decision alone.
 for OLD in zoom.on center.on wide.on right.on full.on fullscreen.txt \
            full_video.txt full_geom.txt geom.txt geomzoom.txt geomwide.txt \
-           dspl2.on fastswitch.on cpr.on carmine.txt voice_out.txt; do
+           dspl2.on fastswitch.on cpr.on carmine.txt voice_out.txt aaaudio.on; do
  [ -f "$DIR/$OLD" ] || continue
  if rm -f "$DIR/$OLD"; then
   echo "OBSOLETE_REMOVED $OLD"

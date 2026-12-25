@@ -119,26 +119,27 @@ static int audio_uint(const unsigned char *b,size_t n,unsigned f,unsigned long *
         }
     } return 0;
 }
-/* v17 BT1: media (ch4) is NOT announced by default, so the phone plays music
- * over its Bluetooth A2DP link to the car. Speech (ch5), system (ch6) and the
- * mic (ch7) stay: Samsung ends the session with "No audio playback service"
- * if no audio sink is announced. usb_media.on restores the ch4 announcement. */
-/* v54: user wants ALL AA audio over USB -> DSP (BT route steals focus); calls stay on
- * HFP. Media ch4 is announced by default now; usb_media.off disables it again. */
+/* v17 BT1: media (ch4) may be left unannounced so the phone plays music over
+ * its Bluetooth A2DP link to the car. Speech (ch5), system (ch6) and the mic
+ * (ch7) always stay: Samsung ends the session with "No audio playback
+ * service" if no audio sink is announced. */
+/* v54: all AA audio over the music DSP (dra300) over USB; calls stay on HFP.
+ * Media ch4 is announced by default; the plugin's "AA Audio" toggle selects
+ * BT Audio instead by creating btaudio.on. */
 static int g_usb_media;
-/* v56 AAC1: media ch4 announced as AAC-LC (codec 2) so the phone encodes; raw AUs go
- * to the DSP M4AC path exactly like the working MP4 test video. aac.off -> PCM again. */
+/* v56 AAC1: media ch4 could be announced as AAC-LC (codec 2). The current
+ * AA Audio path uses PCM (aadsp ring writer). */
 static int g_aac;
 static void audio_discovery(pb_t *sd)
 {
     int i;
-    /* "Switch Audio" button of the plugin: default (no aaaudio.on) = BT Audio, media ch4 is
-       NOT announced, so the phone plays music over Bluetooth A2DP and the CIC keeps its own
-       entertainment source. That is the only mode in which the steering-wheel/panel keys,
-       the volume range and the CIC's source handling work as usual. aaaudio.on = all AA
-       audio over USB -> DSP (as in 1.0). Read at every service discovery, so a change takes
-       effect at the next Connect (the plugin disconnects when the button is pressed). */
-    g_usb_media=access(AAP_AAUDIO_ON,0)==0;
+    /* "AA Audio" button of the plugin: default = AA Audio, all media ch4 over USB to the
+       music DSP, so music plays from the car speakers without requiring Bluetooth A2DP.
+       btaudio.on opts into BT Audio: media ch4 is NOT announced and the phone plays music
+       over Bluetooth A2DP, keeping the CIC's own source and steering-wheel keys. Read at
+       every service discovery, so a change takes effect at the next Connect (the plugin
+       disconnects when the button is pressed). */
+    g_usb_media=access(AAP_BTAUDIO_ON,0)!=0;
     /* media as PCM: AAPlugin's aadsp ring writer plays it on the music DSP (dra300) */
     g_aac=0;
     for(i=0;i<3;++i) {

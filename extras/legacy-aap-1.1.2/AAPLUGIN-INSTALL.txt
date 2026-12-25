@@ -1,0 +1,4 @@
+AAPlugin 1.1.2 - Android Auto for BMW CIC HIGH (CIC C1A, HmiMain 9283417A)
+Extract everything to the root of a FAT32 USB stick, add your AA head-unit
+certificate as AAHU.CRT + AAHU.KEY (PEM), plug it in and restart the CIC.
+Details: https://github.com/josemalm32/bmw-cic-androidauto

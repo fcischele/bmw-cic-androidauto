@@ -32,5 +32,7 @@ typedef struct aa_pki {
  * 0 none, 1 version, 2 TLS, 3 auth, 4 SD answered, 5 input bound, 6 video start, 7 video data. */
 int aa_session(aa_transport_t *t, const aa_pki_t *pki, aa_log_fn lg, aa_status_fn st,
                char *summary, size_t summary_len);
+/* Empty the plugin's input queue, before a new session starts. */
+void aa_input_reset(void);
 
 #endif

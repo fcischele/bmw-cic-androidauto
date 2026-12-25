@@ -103,7 +103,7 @@
 #define NPATCH 10                 /* 3 sites, then AVPipeReady's 7 words */
 #define NTAB   16                 /* table words a blob replaces: 12 cal_viddec_fxns + 4 cal_idma2_fxns */
 #define MAX_IMG (16L << 20)       /* largest file read as an image */
-#define BF_MAGIC 0x42504141u      /* "AAPB": blob file (made by cpl/tools/build.py) */
+#define BF_MAGIC 0x42504141u      /* "AAPB": blob file (made by the DSP blob build) */
 #define BF_HDR   20
 #define BH_MAGIC 0x42435641u      /* "AVCB": blob header, +0x00 */
 #define BH_SIZE  0x24             /* header words +0x00..+0x20, offsets fixed in every version */

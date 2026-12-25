@@ -11,8 +11,8 @@
  *              to the phone. MENU leaves AA (it keeps running); pressing
  *              Connect again brings it back. The AA "exit" icon also leaves.
  *  Disconnect -> ends the AA session on the phone too (ByeByeRequest).
- *  Switch Audio -> BT Audio (default: phone music over Bluetooth, CIC source kept) or
- *              AA Audio (all AA audio over USB -> DSP); takes effect at the next Connect.
+ *  Switch Audio -> AA Audio (default: all AA audio over USB -> DSP) or BT Audio
+ *              (phone music over Bluetooth, CIC source kept); takes effect at the next Connect.
  *  Keys     -> in AA Audio mode the steering-wheel and panel skip keys go to the phone
  *              as media next/previous (see key_hook()).
  *  GPS      -> the CIC position (RHMI data model vehicle.location) goes to the phone
@@ -570,7 +570,7 @@ static int live_reap() {
     int st = 0; int r = waitpid(g_dsp_pid, &st, WNOHANG);
     int error = r < 0 ? errno : 0;
     if (r < 0 && error != ECHILD) return 0;
-    if (r == g_dsp_pid || r < 0) { g_dsp_pid = 0; alog_val("cicaalive exit status", st); if (r == g_dsp_pid) live_exit_seen(st); return 1; }
+    if (r) { g_dsp_pid = 0; alog_val("cicaalive exit status", st); if (r > 0) live_exit_seen(st); return 1; }
     return 0;
 }
 /* The HMI menu (cid 256) sits above the video layer (cid 28): give the logical layer
@@ -700,7 +700,7 @@ static void cam_arm() {
     unsigned long* mvt = *(unsigned long**)g_iba_mgr;
     unsigned long* dvt = draw ? *(unsigned long**)draw : 0;
     int ok = appvt && (unsigned long)appvt + 8 == b->app_vptr && *(unsigned long*)b->appmgr == b->app_vptr &&
-             mvt && mvt[18] == b->commit && *(const unsigned long*)b->commit == b->commit_sig0 &&
+             mvt && mvt[lm_slot(18)] == b->commit && *(const unsigned long*)b->commit == b->commit_sig0 &&
              *(const unsigned long*)(b->commit + 4) == b->commit_sig1 &&
              dvt && dvt[11] == b->draw_begin && dvt[9] == b->draw_end;
     alog_val("camera guard armed (CarPlay port's checks)", ok);
@@ -1184,7 +1184,7 @@ static void speech_apply() {
     if (!speech_issue(SP_REQ, target)) { g_sp.conn = target; speech_refused(now); }
 }
 /* ---------------- AA audio: media PCM on the music DSP (dra300) ----------------
- * Audio mode "AA" (aaaudio.on): the phone sends media as PCM (aring ch0),
+ * Audio mode "AA" (default; btaudio.on selects BT Audio): the phone sends media as PCM (aring ch0),
  * aadsp (ring mode) streams it with the system sounds mixed in to a dra300 decoder, and an
  * audio connection of the CIC's own takes that decoder to the speakers. Unlike IBA (C4) the
  * amplifier does not clamp it: volume 0 is silent, full volume is as loud as the CIC's sources.
@@ -1197,7 +1197,7 @@ static void speech_apply() {
  * 2) writer, 3) ~1.5 s later (decoder ours) the connection; at the session end the reverse.
  * Voice (0x58) and microphone (0x2E) connections stay as they are: navigation prompts and the
  * Assistant keep going through FABNavi. */
-/* g_dra_mode (aaaudio.on, set by status_line) is declared above speech_apply() */
+/* g_dra_mode (default AA Audio; btaudio.on disables it, set by status_line) is declared above speech_apply() */
 static int g_dsess_pid = 0, g_dsess_conn = 0, g_dsess_old = 0, g_dsess_path = 0;   /* path: 0 none, 1 0x80, 2 0x9A */
 static int g_dspaux_pid = 0, g_dspaux_set = 0, g_dspaux_failed = 0;   /* set: AUX1 is DEC2 now */
 static char g_dspaux_mode = 0;                                         /* 'd' dec2, 'a' aux1 running */
@@ -1275,9 +1275,20 @@ static bool route_due(unsigned long start, unsigned long now) {
 static bool route_allowed(unsigned long age, bool shown, bool voice, bool writer, int conn) {
     return age <= 2500UL && shown && !voice && writer && conn == 0x80;
 }
+/* Writer gone while our connection is up: the connection is removed and the normal start brings both up
+ * again. After more than DSESS_MAX_LOST losses in one AA session: given up, the CIC's own source plays. */
+#define DSESS_MAX_LOST 5
+static volatile int g_dsess_lost;
+static bool dsess_gave_up() { return g_dsess_lost > DSESS_MAX_LOST && !g_dsess_conn; }
 static int dsess_dirty() {
     if (media_check_due() || route_due(g_start_route_ms, mono_ms())) return 1;
     if (g_renew_seen && mono_ms() - g_renew_at > RENEW_QUIET_MS) return 1;
+    if (dsess_want()) {
+        static unsigned long looked = 0;   /* once a second: is the writer still alive? */
+        const unsigned long now = mono_ms();
+        if (dsess_gave_up()) return g_dspaux_pid != 0;
+        if (g_dsess_conn && now - looked >= 1000UL) { looked = now; return 1; }
+    }
     return dsess_want() ? (!g_dsess_conn || g_dspaux_pid || file_exists(DRA_STALL_FLAG))
                         : (g_dsess_pid || g_dsess_conn || g_dsess_old || g_dspaux_pid || g_dspaux_set);
 }
@@ -1296,6 +1307,20 @@ static void dsess_rebuild(const char* why) {
     alog(why); alog_val("dsp audio: rebuild remove rc", rc);
     rc = media_request(g_dsess_conn);
     alog_val("dsp audio: rebuild build rc", rc); alog_val("dsp audio: handle", g_dsess_h);
+}
+/* HMI thread. A prompt or the Assistant is not interrupted: the removal waits for its end. */
+static void dsess_writer_check() {
+    if (g_dsess_pid > 0) {
+        int st = 0, r = waitpid(g_dsess_pid, &st, WNOHANG);
+        if (r == g_dsess_pid || (r < 0 && errno == ECHILD)) { alog_val("dsp audio: writer exited", st); g_dsess_pid = 0; }
+    }
+    if (g_dsess_pid || !g_dsess_conn || !dsess_want() || g_speech_have) return;
+    typedef int (*Connection)(void*, unsigned short, unsigned short);
+    int rc = ((Connection)iba_a(0x08b9d460UL))(iba_cm(0x760), g_dsess_h, (unsigned short)g_dsess_conn);
+    g_dsess_conn = 0; g_media_status = MEDIA_IDLE; g_start_route_ms = 0;
+    g_dsess_lost = g_dsess_lost + 1;
+    alog_val("dsp audio: writer lost, remove rc", rc); alog_val("dsp audio: writer lost, times", g_dsess_lost);
+    if (dsess_gave_up()) alog("dsp audio: writer keeps failing, no AA music until the next session");
 }
 /* HMI thread: retain ownership until a later tick reaps the child. */
 static int g_dspaux_timed_out;
@@ -1358,8 +1383,9 @@ static void dsess_apply() {
         }
     }
     if (g_dsess_old > 0) { int st = 0; if (waitpid(g_dsess_old, &st, WNOHANG) != 0) g_dsess_old = 0; }
-    if (g_dsess_pid > 0) { int st = 0; if (waitpid(g_dsess_pid, &st, WNOHANG) == g_dsess_pid) { alog_val("dsp audio: writer exited", st); g_dsess_pid = 0; } }
+    dsess_writer_check();
     if (dsess_want()) {
+        if (dsess_gave_up()) { dspaux_poll(); return; }
         if (g_dsess_conn && file_exists(DRA_STALL_FLAG)) dsess_rebuild("dsp audio: writer reports stall");
         if (!g_dsess_path) {                                 /* 1) choose the path */
             if (dspaux_poll() == -1) return;                 /* dec2 (or the last display's aux1) still running */
@@ -1409,7 +1435,7 @@ static void dsess_apply() {
     }
     g_media_status = MEDIA_IDLE; g_dsess_conn = 0; g_dsess_path = 0;
     if (g_dsess_pid > 0) { kill(g_dsess_pid, 15 /* SIGTERM */); alog_val("dsp audio: stop writer", g_dsess_pid); g_dsess_old = g_dsess_pid; }
-    g_dsess_pid = 0; g_dsess_ms = 0; g_dspaux_failed = 0;
+    g_dsess_pid = 0; g_dsess_ms = 0; g_dspaux_failed = 0; g_dsess_lost = 0;
     if (dspaux_poll() == -1) return;                         /* dec2 or aux1 still running */
     if (g_dspaux_set && !g_dsess_old) dspaux_start("aux1");  /* writer gone: AUX1 back */
 }
@@ -1562,7 +1588,7 @@ static void* aux_thread(void*) {
         if (g_aux_stop) break;
         /* AA audio mode: the AUX1 heap search (1-1.5 s of /proc reads, car 2026-12-16) once
            at plugin start, read-only into a cache; "aux dec2" at AA start then only checks it. */
-        if (!find_done && !g_aa_polling && mono_ms() - start >= 2000 && file_exists(AAP_AAUDIO_ON) && file_exists(AAP_AADSP)) {
+        if (!find_done && !g_aa_polling && mono_ms() - start >= 2000 && !file_exists(AAP_BTAUDIO_ON) && file_exists(AAP_AADSP)) {
             find_done = 1;
             find_pid = spawnl(P_NOWAIT, AAP_AADSP, AAP_AADSP, "aux", "find", g_logs ? AAP_LOGDIR "/aadsp.log" : "", (char*)0);
             if (find_pid < 0) find_pid = 0;
@@ -1644,7 +1670,7 @@ struct NativeBackend {
         int st = 0; int r = waitpid(g_dsp_pid, &st, WNOHANG); int error = r < 0 ? errno : 0;
         if (r == 0) return 0;
         if (r < 0 && error != ECHILD) return 0;
-        g_dsp_pid = 0; alog_val("cicaalive exit", st);
+        g_dsp_pid = 0; alog_val("cicaalive exit", st); if (r > 0) live_exit_seen(st);
         return r < 0 || st != 0 ? 2 : 1;
     }
 };
@@ -1947,7 +1973,7 @@ static bool connect_aa(bmw::PluginApp* app, int automatic) {
     return true;
 }
 static void status_line(bmw::PluginApp* app) {
-    g_dra_mode = file_exists(AAP_AAUDIO_ON);
+    g_dra_mode = !file_exists(AAP_BTAUDIO_ON);
     g_iba_keep_audio = 0;               /* IBA C4 always released: AA media plays on the music DSP */
     ui(app, MODEL_BTN_FIRST, "Connect");
     ui(app, MODEL_BTN_FIRST + 1, "Disconnect");
@@ -1981,12 +2007,12 @@ static bool onDisconnect(void*, const bmw::Parcel&) {
 /* The Disconnect button (not Switch Audio, which also ends the session): no autoconnect
  * until Connect is pressed again. */
 static bool onDisconnectButton(void* obj, const bmw::Parcel& p) { g_user_off = 1; g_aux_job_connect = 0; g_recover_n = g_recover_hidden = 0; return onDisconnect(obj, p); }
-/* Switch Audio: BT Audio <-> AA Audio (aaaudio.on: PCM on the music DSP, see dsess_apply).
+/* Switch Audio: AA Audio (default: PCM on the music DSP, see dsess_apply) <-> BT Audio (btaudio.on).
  * The media channel is only announced at service discovery, so a running session is ended
  * (like Disconnect); the next Connect uses the new mode. */
 static bool onSwitchAudio(void* obj, const bmw::Parcel& p) {
-    if (file_exists(AAP_AAUDIO_ON)) unlink(AAP_AAUDIO_ON);
-    else { int f = open(AAP_AAUDIO_ON, O_WRONLY | O_CREAT | O_TRUNC, 0644); if (f >= 0) close(f); }
+    if (file_exists(AAP_BTAUDIO_ON)) unlink(AAP_BTAUDIO_ON);
+    else { int f = open(AAP_BTAUDIO_ON, O_WRONLY | O_CREAT | O_TRUNC, 0644); if (f >= 0) close(f); }
     status_line(static_cast<bmw::PluginApp*>(obj));
     return onDisconnect(obj, p);
 }
@@ -2168,7 +2194,7 @@ static KeyHook g_kh[2] = {
 };
 static int g_keys_tried = 0, g_key_held = 0;
 static void key_forward(int v) {
-    if (!g_dra_mode || !g_aa_input || !g_aa_busy || !g_aa_busy()) return;
+    if (!g_dra_mode || !g_aa_input || !g_aa_busy || !g_aa_busy()) { g_key_held = 0; return; }   /* a key held when the session ended */
     int code = v == 1 ? 87 : v == 2 ? 88 : 0;             /* KEYCODE_MEDIA_NEXT / _PREVIOUS */
     if (!code) {                                           /* released */
         if (v == 0 && g_key_held) { g_aa_input(CICAA_IN_KEY, g_key_held, 0); g_key_held = 0; }

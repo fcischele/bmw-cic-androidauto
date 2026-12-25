@@ -327,12 +327,20 @@ int cicaa_input(int kind, int code, int value)
 {
     int ok = 0;
     pthread_mutex_lock(&g_inmu);
-    if (g_inw - g_inr < 32) { unsigned i = g_inw++ % 32; g_inq[i].kind = kind; g_inq[i].code = code; g_inq[i].val = value; g_inq[i].queued = mono_us(); ok = 1; }
+    /* GPS keeps coming while no session drains: it may take only half, so Disconnect and keys still fit */
+    if (g_inw - g_inr < (kind == CICAA_IN_LOCATION ? 16u : 32u)) { unsigned i = g_inw++ % 32; g_inq[i].kind = kind; g_inq[i].code = code; g_inq[i].val = value; g_inq[i].queued = mono_us(); ok = 1; }
     pthread_mutex_unlock(&g_inmu);
 #ifndef CICAA_HOST_TEST
     if (ok && (kind == CICAA_IN_KEY || kind == CICAA_IN_REL)) aa_usb_wake_input();
 #endif
     return ok ? 0 : -1;
+}
+/* A Disconnect or key left over from the last session must not reach the new one. */
+void aa_input_reset(void)
+{
+    pthread_mutex_lock(&g_inmu);
+    g_inr = g_inw;
+    pthread_mutex_unlock(&g_inmu);
 }
 int cicaa_projection(void) { return g_proj; }
 void cicaa_project(void) { g_proj_req = 1; }
@@ -491,7 +499,7 @@ static int send_sd_response(aa_t *a)
     }
     a->lg("AA tx SERVICE_DISCOVERY_RESPONSE %u bytes (input/sensor/video + %s%sspeech/system + mic descriptor; capture unavailable)", (unsigned)sd.n, g_usb_media ? (g_aac ? "AAC-LC media(v56)/" : "PCM media/") : "", "PCM ");
     a->lg("AA video margins %u x %u (UI %u x %u), dpi %u, driver %s, %s", mw, mh, (a->hd ? 1280u : 800u) - mw, (a->hd ? 720u : 480u) - mh, dpi, rhd ? "right" : "left", a->hd ? "HD (top-left)" : vfile ? (g_video_topleft ? "video.txt (top-left)" : "video.txt (centred)") : "built-in (top-left)");
-    a->lg("V17 BT1 media %s", g_usb_media ? "over USB ch4 -> DSP (default v54)" : "NOT announced (BT Audio mode): phone uses Bluetooth A2DP");
+    a->lg("V17 BT1 media %s", g_usb_media ? "over USB ch4 -> DSP (default)" : "NOT announced (btaudio.on): phone uses Bluetooth A2DP");
     return 0;
 }
 
@@ -845,7 +853,7 @@ static int dispatch(aa_t *a, int *stage, char *summary, size_t sn)
         if (id == AV_START) {
             hexline(a, "AA video start", b, n);
             /* field 1 = session id */
-            if (n >= 2 && b[0] == 0x08) a->vsession = b[1] & 0x7f;
+            { unsigned long id1 = 0; int has = 0; if (!audio_uint(b, n, 1, &id1, &has) && has) a->vsession = (int)id1; }
             if (av_open(a->lg, a->hd ? 1280 : 800, a->hd ? 720 : 480)) { snprintf(summary,sn,"V13 adapter not available"); return 1; }
             if (*stage < 6) *stage = 6;
             snprintf(summary, sn, "VIDEO START session %d", a->vsession);

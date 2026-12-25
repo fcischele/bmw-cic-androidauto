@@ -11,7 +11,7 @@
  */
 -c
 /* This is a loadable blob with a data header, not a C startup executable.
- * tools/build.py checks the entry address and AVCB magic for each image. */
+ * tools/build/build.py checks the entry address and AVCB magic for each image. */
 --diag_suppress=10063
 -e _blob_header
 #ifndef BLOB_ORG

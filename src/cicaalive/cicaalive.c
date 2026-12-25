@@ -194,7 +194,9 @@ static void *logger(void *u) { (void)u; while (!g_quit) { mq_drain(); usleep(500
 static int g_logfd = -1;
 static void hexw(char *o, unsigned v) { int i; for (i = 7; i >= 0; i--) { o[i] = "0123456789abcdef"[v & 15]; v >>= 4; } }
 static void cm_emergency(void);
-static void on_term(int sig) { alog_crash(g_logfd); cm_emergency(); _exit(128 + sig); }
+/* libcicaa paces the phone by this reader: gone, also when we do not get to live()'s end */
+static void ring_leave(void) { if (g_ring) g_ring->reader_pid = 0; }
+static void on_term(int sig) { ring_leave(); alog_crash(g_logfd); cm_emergency(); _exit(128 + sig); }
 static void on_fault(int sig, siginfo_t *si, void *ctx)
 {
     char b[64] = "CRASH sig=00 addr=0x00000000 pc=0x00000000\n";
@@ -205,6 +207,7 @@ static void on_fault(int sig, siginfo_t *si, void *ctx)
 #else
     (void)ctx;
 #endif
+    ring_leave();
     alog_crash(g_logfd);      /* the lines the log thread has not written yet */
     if (g_logfd >= 0) write(g_logfd, b, 43);
     cm_emergency();   /* L1 and the capture back to the CIC, else the screen stays black */

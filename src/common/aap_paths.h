@@ -1,7 +1,7 @@
 /* Shared paths and switches. Every component (plugin, libcicaa, cicaalive,
  * dspload) uses only these. Nothing under AAP_DIR is written at runtime except
  * logs (only while AAP_LOGS_ON exists, "Logging" button) and the small mode files of
- * the plugin's buttons (aaaudio.on, autoconnect.on). */
+ * the plugin's buttons (btaudio.on, autoconnect.on). */
 #ifndef AAP_PATHS_H
 #define AAP_PATHS_H
 #define AAP_VERSION   "1.1.3"
@@ -13,7 +13,7 @@
 #define AAP_LOGS_ON   AAP_DIR "/logs.on"            /* exists = logging enabled */
 #define AAP_LOGDIR    AAP_DIR "/logs"               /* log files (only when enabled) */
 #define AAP_AUTO_ON   AAP_DIR "/autoconnect.on"     /* exists = autoconnect (menu button; default off) */
-#define AAP_AAUDIO_ON AAP_DIR "/aaaudio.on"         /* exists = AA audio over USB (music DSP); missing = BT audio */
+#define AAP_BTAUDIO_ON AAP_DIR "/btaudio.on"         /* exists = BT audio (phone A2DP); missing = AA audio over USB (default) */
 #define AAP_LIB       AAP_DIR "/libcicaa.so"
 #define AAP_LIVE      AAP_DIR "/cicaalive"
 #define AAP_DSPLOAD   AAP_DIR "/dspload"

@@ -10,4 +10,4 @@ project with its author's permission. Credit for these files goes to that author
 | `dspload` | links the blob into the car's DVD DSP image (`dspload image/blob/patch`) | blob path `/mnt/hbdebug/cpl/h264blob.bin` -> `/mnt/hbdebug/aap/h264blob.bin` (same length) |
 
 Host side (mailbox host block, SEI, flips) is our own code: `src/cicaalive/cpr.inc`,
-contract notes in `docs/CPL_INTEGRATION.md`.
+contract notes in `docs/notes/cpl-integration.md`.

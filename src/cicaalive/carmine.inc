@@ -52,7 +52,7 @@ static uint64_t cm_sei_us;          /* last config SEI sent */
 
 #include "cpr.inc"
 
-/* DSP A/V clock from the status block (version 3, words 32..39; docs/CLOCK_BLOCK.md).
+/* DSP A/V clock from the status block (version 3, words 32..39; docs/notes/clock-block.md).
  * Step 1: measure and log only, the PTS are not changed. Each snapshot pairs the host time
  * of the poll with the DSP reference; per 10 s window the rate of the reference against the
  * host clock (expected 45 ticks/ms) and the spread of (reference - host) are logged. */

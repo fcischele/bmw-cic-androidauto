@@ -162,7 +162,7 @@ static void *voice_thread(void *arg)
     fd = snd_pcm_file_descriptor(pcm, SND_PCM_CHANNEL_PLAYBACK);
     g_play_prefill = 1; g_play_prefill_ms = mic_ms();
     if (g_mic_lg) g_mic_lg("voice: AA speech -> playback device %d FABNavi (frag %d)", VOICE_DEV, frag);
-    while (g_play_run || g_aring->wpos[1] - rpos >= (unsigned)frag) {
+    while (g_play_run) {   /* cleared only when nothing is left to play, or by mic_session_end */
         unsigned w = g_aring->wpos[1], i;
         const unsigned char *d = aring_data((aring_hdr *)g_aring, 1);
         if (w - rpos > ARING_CH) rpos = w - ARING_CH / 2;               /* fell behind */
@@ -422,6 +422,7 @@ static void mic_session_end(void)
 {
     g_mic_on = 0; g_mic_hold_until = 0; g_mic_unacked = 0;
     g_speech_want = 0; g_play_run = 0;
+    if (g_aring) g_play_rpos = g_aring->wpos[1];   /* the rest of a cut prompt is not for the next session */
 }
 
 /* Plugin: AA picture shown (1) / gone (0). Capture is held for the whole picture time. */

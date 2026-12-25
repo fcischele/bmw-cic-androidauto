@@ -4,10 +4,10 @@
  * (-init cic_loaded only): keep the flag zero-initialised (.bss), 0 = DVD/cicdsp
  * (v30 default), 1 = IBA AuxIn SelectVideoFile (firmware builds the graph). */
 static int g_iba_file_mode;
-/* 0 = BT Audio (default): audio connection C4 is released again as soon as the video
- * is shown, so the CIC's own source (Bluetooth music, radio...) plays on.
- * 1 = AA Audio: C4 stays connected (AA audio over USB -> DSP -> speakers).
- * Set by the plugin from aaaudio.on before a display start. */
+/* 0 = release audio connection C4 as soon as the video is shown, so the CIC's own
+ * source (radio, Bluetooth music...) plays on. AA Audio uses its own DSP connection
+ * instead (AUX-in 0x80 + dra300 decoder 3, see aadsp). 1 = keep C4 connected (old
+ * AA Audio route through IBA); no longer set. Kept at 0 by the plugin. */
 static int g_iba_keep_audio;
 /* 0=DSP MP4, 1=AuxIn IBA, 2=DMB in the isolated helper. */
 #define IBA_DVD_MODE (g_iba_file_mode!=1)

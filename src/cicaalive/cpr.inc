@@ -1,6 +1,6 @@
 /* c64avc route: src/c64avc (the CarPlay port's DSP decoder + our CAVLC) with our own host side.
  *
- * Contract (docs/CPL_INTEGRATION.md, from the port's libcicplay.so, contract version 2):
+ * Contract (docs/notes/cpl-integration.md, from the port's libcicplay.so, contract version 2):
  *  - Mailbox: one 4 KiB physically contiguous, uncached page of host RAM; the DSP reaches it
  *    as a PCI bus master at its physical address (1:1).
  *  - Host block at mailbox +0 (written by us):
