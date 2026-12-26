@@ -111,6 +111,11 @@ is in `src/plugin/aa_autoconnect.h`:
   previous USB problem) before a Connect is queued.
 - **Cool-down:** after an automatic session, 5 s. Two automatic sessions that never showed a
   picture pause autoconnect until the phone is unplugged or Connect is pressed.
+- **Interrupted starts:** if the CIC is restarted during an automatic start, autoconnect
+  pauses. Unplugging the phone or pressing Connect clears it, so the setting being on always
+  means it can start again.
+- **USB watcher failures:** a few retries 10 s apart, then once a minute; a transient
+  `io-usb` outage never leaves autoconnect silently off.
 - **Manual override:** Connect resets the pause; Disconnect (`g_user_off`) stops autoconnect
   until the next Connect.
 - The watcher has its own `io-usb` connection and only reads the device list. It is closed

@@ -59,6 +59,9 @@ int main(){
     assert(!a.observe(46000,5,false) && !a.observe(60000,5,false));
     a.init(0);for(int i=0;i<3;i++){assert(a.can_watch(i*10000));a.observe(i*10000,-1,false);}
     assert(!a.can_watch(60000));
+    /* a transient watcher failure must not switch Autoconnect off for good */
+    assert(a.can_watch(80000));
+    a.observe(80000,1,false);assert(a.can_watch(81000));
     AutoWatch w;w.init(0);pressure=1;token=1;
     for(now=1000;now<=30000;now+=1000)w.poll(now);
     assert(!watch_calls && !g_aux_job_connect);
@@ -76,8 +79,18 @@ int main(){
     w.poll(now+=1000);aux_tick();assert(run==2 && g_recover_n==1);
     g_aa_polling=0;g_recover_n=0;enabled=1;mark=retry=1;
     w.init(now);w.poll(now+=1000);assert(w.blocked);
+    /* unplugging lifts the interrupted-start guard: the setting says it may start again */
+    token=0;w.poll(now+=1000);w.poll(now+=1000);w.poll(now+=1000);
+    assert(!w.blocked && !mark && !retry);token=2;
     ++g_auto_reset;auto_clear_marks();w.poll(now+=1000);assert(!w.blocked);
     usb=0;w.poll(now+=1000);assert(!w.watching && !g_aux_job_connect);
+    /* the HMI executor was too slow: the job is dropped and queued again, not paused for good */
+    usb=1;enabled=1;mark=retry=0;g_user_off=0;g_aa_polling=0;g_recover_n=0;token=7;
+    AutoWatch w2;w2.init(now);
+    w2.state.ready=1;w2.state.device=7;w2.state.since=now-3000;w2.checked=1;w2.usb_up=1;w2.usb_since=now-5000;
+    g_aux_job_connect=7;g_job_since=now-25000;
+    w2.poll(now+=1000);assert(!g_aux_job_connect && !w2.state.paused);
+    w2.poll(now+=1000);assert(g_aux_job_connect==7 && !w2.state.paused);
 }
 """
 with tempfile.TemporaryDirectory() as tmp:

@@ -1,7 +1,8 @@
 #ifndef AA_AUTOCONNECT_H
 #define AA_AUTOCONNECT_H
 /* Timing policy for the auxiliary thread. Unsigned subtraction tolerates
- * monotonic millisecond wrap. No USB polling until the boot gate has opened. */
+ * monotonic millisecond wrap. No USB polling until the boot gate has opened, except to see the
+ * phone unplug while an interrupted start is being sat out. */
 struct AaAuto {
     unsigned start, sample, last_idle, quiet, since, last_end, failed_at;
     int sampled, ready, device, cooling, failures, watch_errors, paused;
@@ -31,8 +32,10 @@ struct AaAuto {
         else ++failures;
         paused = failures >= 2 || (shown && !lost);
     }
+    /* A few failures retry after 10 s; after that once a minute, never for good: a transient
+     * io-usb outage must not leave Autoconnect silently off while its setting is on. */
     bool can_watch(unsigned now) const {
-        return watch_errors < 3 && (!watch_errors || now - failed_at >= 10000);
+        return !watch_errors || now - failed_at >= (watch_errors < 3 ? 10000u : 60000u);
     }
     bool observe(unsigned now, int token, bool recovering) {
         if (token < 0) { ++watch_errors; failed_at = now; device = 0; return false; }
