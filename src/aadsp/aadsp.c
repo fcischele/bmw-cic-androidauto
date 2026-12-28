@@ -269,6 +269,7 @@ static void ring_attach(void)
 #define SG_MAX      7u              /* mmipc_writer sends at most 7 ranges; more packs extend the last one */
 #define CEIL_RATE   48015           /* frames/s: CIC clock + 312 ppm */
 #define TRIM_SETTLE_MS 400u
+#define FADE_FRAMES 960u            /* 20 ms fade-in on a new prime after silence */
 #define STALL_MS    2000u
 #define EMA_SHIFT   7
 #define RING_FRAMES (ARING_CH / 4u)
@@ -312,6 +313,7 @@ static void mix_mono(short *out, int ch, struct mono_mix *q)
 static struct {
     unsigned target, burst, band, over;     /* frames */
     int primed, reprime_under, adj_n;
+    unsigned fade;                          /* frames left of the fade-in on a new prime */
     unsigned settle_at;                     /* ms, 0 = off */
     int32_t ema;                            /* level << 8 */
     /* counters (total / since the last STAT) */
@@ -385,6 +387,7 @@ static void media_take(short *out)
             F.settle_at = now_ms() + TRIM_SETTLE_MS; if (!F.settle_at) F.settle_at = 1;
         } else if (F.reprime_under) { F.settle_at = now_ms() + TRIM_SETTLE_MS; if (!F.settle_at) F.settle_at = 1; }
         F.primed = 1; F.reprime_under = 0; F.adj_n = 0; F.ema = (int32_t)(F.target << 8);
+        F.fade = FADE_FRAMES;
     }
     if (F.settle_at && (int)(now_ms() - F.settle_at) >= 0) {
         F.settle_at = 0;
@@ -431,6 +434,15 @@ static void media_take(short *out)
     }
     drop(i);
     if (adj > 0) { F.drops++; F.drops_p++; } else if (adj < 0) { F.inserts++; F.inserts_p++; }
+    if (F.fade) {                           /* fade media in after silence/underrun: no abrupt start */
+        unsigned f = F.fade < PF ? F.fade : PF, b = FADE_FRAMES - F.fade;
+        for (i = 0; i < f; i++) {
+            int g = (int)(b + i + 1u);
+            out[2 * i] = (short)((int)out[2 * i] * g / (int)FADE_FRAMES);
+            out[2 * i + 1] = (short)((int)out[2 * i + 1] * g / (int)FADE_FRAMES);
+        }
+        F.fade -= f;
+    }
 }
 
 /* Car test: after the AA assistant spoke, the DSP took 8 packs per restart and then
