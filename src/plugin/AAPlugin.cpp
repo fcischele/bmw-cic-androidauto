@@ -1543,7 +1543,7 @@ struct AutoWatch {
         if (g_recover_n && now - g_recover_since >= 600000u) {
             g_recover_n = g_recover_hidden = 0; alog("AA recovery window expired");
         }
-        if (blocked || (!g_recover_n && !file_exists(AAP_AUTO_ON))) { close(); return; }
+        if (!g_recover_n && !file_exists(AAP_AUTO_ON)) { close(); return; }
         if (!checked) {
             checked = 1;
             if (file_exists(AA_AUTO_MARK)) {
@@ -1561,15 +1561,23 @@ struct AutoWatch {
             load_lib();
             if (!g_watch) { state.observe(now, -1, false); alog("autoconnect: USB watch unavailable"); return; }
         }
-        if (!state.ready && !g_recover_n) return;
-        if (!connect_ready()) return;
+        if (!state.ready && !g_recover_n && !blocked) return;
         int token = g_watch(1);
         if (token == -2) { watching = 1; return; }
         if (token < 0) alog("autoconnect: USB watch failed");
         else watching = 1;
+        if (blocked) {
+            /* Two interrupted starts pause Autoconnect; unplugging the phone lifts it, as the
+             * setting being on says it may start again. Kept armed only to see the phone go. */
+            if (!token) { blocked = 0; auto_clear_marks(); alog("autoconnect: phone unplugged, retry allowed"); }
+            return;
+        }
+        if (!connect_ready()) return;
         if (!state.observe(now, token, g_recover_n != 0)) { g_aux_job_connect = 0; return; }
         if (g_aux_job_connect && now - g_job_since >= 20000u) {
-            g_aux_job_connect = 0; state.paused = 1; alog("autoconnect: HMI timeout"); return;
+            /* The HMI executor was too slow to run the connect: drop it and queue again on the
+             * next tick. Pausing here left Autoconnect off until the phone was unplugged. */
+            g_aux_job_connect = 0; alog("autoconnect: HMI timeout, retrying"); return;
         }
         if (!g_aux_job_connect) {
             g_job_since = now; g_aux_job_connect = token; iba_queue(TASK_AUX);
