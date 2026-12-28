@@ -222,6 +222,12 @@ static void voice_start(void)
 
 /* Speech mode, evaluated in every session-loop pass (mic_poll, <= 20 ms), so AA voice and
  * prompts can play without capture. Hold the mic route for 4 s unless a reply arrives. */
+/* Short gaps between prompt chunks keep the route; after the last write hold it only until
+ * the FABNavi device (up to 0.38 s buffered) has drained. 1 s made music return ~1 s late. */
+/* shortcut: prompt chunks >200 ms apart drop the voice route; track AA audio focus if a
+ * multi-part prompt gets cut. */
+#define VOICE_GAP_MS  200u
+#define VOICE_TAIL_MS 300u
 static unsigned g_last_w1, g_last_voice_ms;
 static void speech_tick(void)
 {
@@ -230,7 +236,7 @@ static void speech_tick(void)
         unsigned w1 = g_aring->wpos[1];
         if (w1 != g_last_w1) { g_last_w1 = w1; g_last_voice_ms = now; }
         voice = g_aring->active[1] || (g_play_run && w1 != g_play_rpos) ||
-                now - g_last_voice_ms < 1000 || now - g_last_play_ms < 600;
+                now - g_last_voice_ms < VOICE_GAP_MS || now - g_last_play_ms < VOICE_TAIL_MS;
     }
     hold = (int)(g_mic_hold_until - now) > 0;
     want = g_mic_on ? 1 : voice ? 2 : hold ? 1 : 0;   /* 1: microphone connection; 2: voice connection (the answer beats the hold) */

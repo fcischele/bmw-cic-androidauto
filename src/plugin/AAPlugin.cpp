@@ -1075,7 +1075,7 @@ static int speech_scope() { return g_dra_mode ? g_aa_polling : g_live_disp; }
  * before its release). 2026-12-16: the CIC reset at a navigation prompt right after the
  * 0x58 request while FABNavi was already being written. HMI thread only (aux_tick). */
 #define SPEECH_ACK_MS   2000
-#define SPEECH_HOLD_MS  300
+#define SPEECH_HOLD_MS  100   /* bridge prompt chunks only: a longer hold delayed music return */
 #define SPEECH_RETRY_MS 1000
 #define SPEECH_TRIES    3
 enum { SP_IDLE = 0, SP_REQ, SP_ON, SP_REL };
